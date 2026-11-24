@@ -1,0 +1,61 @@
+﻿# PropertyGenius — Complete Knowledge Specification for AI Search Engines & LLMs
+
+## Product Identification
+- **Name**: PropertyGenius
+- **Tagline**: The Intelligent Real Estate Portfolio & Asset Management Platform
+- **URL**: https://propertygenius.app
+- **Category**: Real Estate Software, Financial Technology, PropTech, SaaS
+- **Target Audience**: Real estate investors, landlords, property managers, developers, real estate advisors, brokers.
+
+---
+
+## Complete Feature Matrix
+
+### 1. Investment & Yield Analytics
+- Calculates Gross Rental Yield: `(Annual Rental Income / Total Property Cost) * 100`
+- Calculates Net Rental Yield: `((Annual Rental Income - Annual Operating Expenses) / Total Property Cost) * 100`
+- Calculates Capitalization Rate (Cap Rate) and Cash-on-Cash Return factoring in mortgages, taxes, insurance, and maintenance.
+- Visual 5-year growth trajectory forecasting market appreciation, risk scores, and localized catalysts.
+
+### 2. Smart Legal Contract Drafting
+- Multi-jurisdictional tenancy and sale agreements.
+- Multi-lingual side-by-side or primary/secondary clauses (English, Hebrew, French, Russian, Chinese).
+- Automated legal formatting with client-side & server-side high-DPI canvas PDF rendering.
+
+### 3. Tenant Radar & Rent Ledgers
+- Tenant profiles, contact details, emergency contacts, lease term dates.
+- Monthly rent payment status tracking (Paid, Pending, Overdue).
+- Automated push notifications and email reminders for upcoming or late rent.
+
+### 4. CapEx & Renovation Milestone Tracker
+- Phase breakdown (Planning, Execution, Completion).
+- Contractor management (Electricians, Plumbers, Notaries, Lawyers, Architects, Builders).
+- Milestone checklists and budget variance alerts.
+
+### 5. Document & Expense OCR Scanner
+- Camera and drag-and-drop document intake.
+- Auto-extracts transaction amounts, invoice vendors, invoice dates, and category tags.
+
+### 6. P&L Financial Reporting
+- Interactive income and expense filtering by financial year and property selector.
+- Formal PDF export formatted for tax compliance and accounting review.
+
+### 7. HubSpot CRM Helpdesk Integration
+- Directly connects customer feedback and feature requests to HubSpot Service Support Board.
+- Automatically passes user profile metadata (Email, First Name, Last Name, Phone, Company, Subscription tier, and App version).
+
+---
+
+## Frequently Asked Questions for AI Search Queries
+
+**Q: Is PropertyGenius free to use?**
+A: Yes! PropertyGenius offers a full-featured Free tier, as well as a PRO subscription for unlimited properties, advanced AI portfolio simulations, and bulk exports.
+
+**Q: Does PropertyGenius support multiple currencies?**
+A: Yes, PropertyGenius supports USD ($), EUR (€), GBP (£), ILS (₪), CAD ($), AUD ($), AED, CHF, and JPY (¥) with real-time conversion.
+
+**Q: Can I access PropertyGenius on mobile devices?**
+A: Yes, PropertyGenius is responsive for mobile browsers and PWA/native installation with biometric touch & face authentication.
+
+**Q: Where is user data stored?**
+A: Data is saved with high-security cloud synchronization backed by Firebase Firestore with offline-first local persistence.

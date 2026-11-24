@@ -1,0 +1,223 @@
+﻿                                          {/* Right side: Checkbox, Status Icon, Title & Date */}
+                                          <div className="flex items-center gap-2.5 min-w-0">
+                                            {/* Title & Date */}
+                                            <div className="text-right min-w-0">
+                                              <div className="flex items-center gap-1.5 justify-end">
+                                                {subBill.recurringInterval && subBill.recurringInterval !== 'one-time' && (
+                                                  <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-[#2ecc71]/15 text-[#2ecc71] font-sans">
+                                                    {getRecurringIntervalLabel(subBill.recurringInterval, language)}
+                                                  </span>
+                                                )}
+                                                {(!subBill.recurringInterval || subBill.recurringInterval === 'one-time') && (
+                                                  <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-[#869486]/15 text-[#869486] font-sans">
+                                                    {language === 'he' ? 'חד פעמי' : 'ONE-TIME'}
+                                                  </span>
+                                                )}
+                                                <h4 className="text-xs font-bold text-white tracking-tight leading-tight truncate">
+                                                  {getPredefinedCategories(language).find(c => c.code.toLowerCase() === subBill.name.toLowerCase())?.label || subBill.name}
+                                                </h4>
+                                              </div>
+                                              <p className="text-[9px] font-semibold text-[#869486] mt-1">
+                                                {formatToDDMMYYYY(subBill.date)}
+                                              </p>
+                                            </div>
+
+                                            {/* Status Icon Toggle */}
+                                            <div 
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                const updatedBills = (property.bills || []).map(b => 
+                                                  b.id === subBill.id ? { ...b, status: b.status === 'Paid' ? 'Pending' : 'Paid' as any } : b
+                                                );
+                                                onUpdateProperty({ ...property, bills: updatedBills });
+                                              }}
+                                              className="w-7 h-7 bg-[#1a211b]/80 rounded-lg flex items-center justify-center text-[#2ecc71] border border-[#1a211b] hover:border-[#2ecc71]/20 transition-all cursor-pointer shrink-0"
+                                            >
+                                              {subBill.status === "Paid" ? (
+                                                <CheckCircle2 size={13} className="text-[#2ecc71]" />
+                                              ) : (
+                                                <Clock size={13} className="text-[#f1c40f]" />
+                                              )}
+                                            </div>
+
+                                            {/* Checkbox */}
+                                            <button
+                                              type="button"
+                                              onClick={handleSubToggleSelect}
+                                              className="p-1 text-[#2ecc71] hover:scale-110 active:scale-95 transition-all cursor-pointer bg-transparent border-0 outline-none flex items-center justify-center shrink-0"
+                                            >
+                                              {isSubSelected ? (
+                                                <CheckSquare size={16} className="text-[#2ecc71]" />
+                                              ) : (
+                                                <Square size={16} className="text-[#3d4a3e] group-hover:text-[#2ecc71]/50 transition-colors" />
+                                              )}
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </React.Fragment>
+                                   );
+                                 })}
+                               </div>
+                             )}
+                           </div>
+                         </React.Fragment>
+                      );
+                    }
+                    const bill = (renderedItem as { isGroup: false; bill: Bill }).bill;
+                    const isSelected = selectedBillIds.includes(bill.id);
+                    const handleToggleSelect = (e: React.MouseEvent) => {
+                      e.stopPropagation();
+                      if (isSelected) {
+                        setSelectedBillIds(prev => prev.filter(id => id !== bill.id));
+                      } else {
+                        setSelectedBillIds(prev => [...prev, bill.id]);
+                      }
+                    };
+
+                    return (
+                    <React.Fragment key={bill.id}>
+                      <div 
+                        id={`bill-${bill.id}`}
+                        onClick={() => {
+                          if (selectedBillIds.length > 0) {
+                            if (isSelected) {
+                              setSelectedBillIds(prev => prev.filter(id => id !== bill.id));
+                            } else {
+                              setSelectedBillIds(prev => [...prev, bill.id]);
+                            }
+                          } else {
+                            onEditBill(bill);
+                          }
+                        }}
+                        className={`border rounded-2xl p-5 group flex flex-col gap-4 hover:border-[#2ecc71]/30 transition-all cursor-pointer active:scale-[0.99] shadow-lg ${
+                          isSelected 
+                            ? 'border-[#2ecc71]/40 bg-[#121a14]/90 shadow-[#2ecc71]/5' 
+                            : 'border-[#1a211b] bg-[#121a14]'
+                        }`}
+                      >
+                        {/* Top Row: Checkbox, Status Icon, Title & Subtitle */}
+                        <div className="flex items-start gap-3 w-full text-left">
+                          {/* Checkbox */}
+                          <button
+                            type="button"
+                            onClick={handleToggleSelect}
+                            className="p-1 text-[#2ecc71] hover:scale-110 active:scale-95 transition-all cursor-pointer bg-transparent border-0 outline-none flex items-center justify-center shrink-0 mt-2"
+                          >
+                            {isSelected ? (
+                              <CheckSquare size={20} className="text-[#2ecc71]" />
+                            ) : (
+                              <Square size={20} className="text-[#3d4a3e] group-hover:text-[#2ecc71]/50 transition-colors" />
+                            )}
+                          </button>
+
+                          {/* Status Circle */}
+                          <div 
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const updatedBills = (property.bills || []).map(b => 
+                                b.id === bill.id ? { ...b, status: b.status === 'Paid' ? 'Pending' : 'Paid' as any } : b
+                              );
+                              onUpdateProperty({ ...property, bills: updatedBills });
+                            }}
+                            className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all cursor-pointer shrink-0 border border-[#1a211b] ${
+                              bill.status === 'Paid' 
+                                ? 'bg-[#2ecc71]/10 text-[#2ecc71]' 
+                                : 'bg-[#ffb961]/10 text-[#ffb961]'
+                            }`}
+                            title={language === 'he' ? 'שנה סטטוס' : 'Toggle Status'}
+                          >
+                            {bill.status === 'Paid' ? <CheckCircle2 size={22} /> : <Clock size={22} />}
+                          </div>
+
+                          {/* Title block */}
+                          <div className="min-w-0 flex-1 text-left">
+                            <h4 className="text-white font-bold text-lg leading-tight capitalize flex items-center gap-1.5 flex-wrap">
+                              <span>{getPredefinedCategories(language).find(c => c.code.toLowerCase() === bill.name.toLowerCase())?.label || bill.name}</span>
+                              <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md flex items-center gap-1 font-sans shrink-0 ${
+                                bill.recurringInterval && bill.recurringInterval !== 'one-time' 
+                                  ? 'bg-[#2ecc71]/15 text-[#2ecc71]' 
+                                  : 'bg-[#869486]/15 text-[#869486]'
+                              }`}>
+                                {bill.recurringInterval && bill.recurringInterval !== 'one-time' ? (
+                                  <Repeat size={10} className="stroke-[3]" />
+                                ) : (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#869486] shrink-0" />
+                                )}
+                                {getRecurringIntervalLabel(bill.recurringInterval, language)}
+                              </span>
+                            </h4>
+                            <div className="flex items-center gap-2 mt-1 text-[#869486] text-xs font-semibold">
+                              <span>{currencySymbol}{bill.amount.toFixed(2)}</span>
+                              <span className="w-1 h-1 bg-[#3d4a3e] rounded-full"></span>
+                              <span>{formatToDDMMYYYY(bill.date)}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Bottom Row: Large price & status badge on left, actions on right */}
+                        <div className="flex items-end justify-between w-full mt-1">
+                          {/* Left part: Large price & Status badge */}
+                          <div className="flex flex-col items-start text-left font-sans">
+                            <p className={`text-2xl font-black tracking-tight ${
+                              bill.status === 'Paid' ? 'text-[#2ecc71]' : 'text-white'
+                            }`}>
+                              {currencySymbol}{bill.amount.toFixed(2)}
+                            </p>
+                            
+                            <button 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const updatedBills = (property.bills || []).map(b => 
+                                  b.id === bill.id ? { ...b, status: b.status === 'Paid' ? 'Pending' : 'Paid' as any } : b
+                                );
+                                onUpdateProperty({ ...property, bills: updatedBills });
+                              }}
+                              className={`text-[9px] font-black uppercase tracking-[0.15em] px-2.5 py-0.5 rounded-full cursor-pointer hover:opacity-80 transition-all border-0 outline-none mt-1 inline-block ${
+                                bill.status === 'Paid' 
+                                  ? 'bg-[#2ecc71]/10 text-[#2ecc71]' 
+                                  : 'bg-[#ffb961]/10 text-[#ffb961]'
+                              }`}
+                            >
+                              {bill.status === 'Paid' ? (isRTL ? 'שולם' : 'Paid') : (isRTL ? 'ממתין' : 'Pending')}
+                            </button>
+                          </div>
+
+                          {/* Right part: Duplicate & Delete next to each other */}
+                          <div className="flex items-center gap-2">
+                            <button 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const duplicated: Bill = {
+                                  ...bill,
+                                  id: 'bill_' + Math.random().toString(36).substr(2, 9),
+                                  name: `${bill.name} (Copy)`
+                                };
+                                onUpdateProperty({ ...property, bills: [...(property.bills || []), duplicated] });
+                              }}
+                              className="p-2.5 bg-[#1a211b] border border-[#3d4a3e]/10 hover:bg-[#2ecc71]/15 text-[#dce5da]/60 hover:text-[#2ecc71] rounded-xl transition-all active:scale-90 cursor-pointer flex items-center justify-center"
+                              title={language === 'he' ? 'שכפל הוצאה' : 'Duplicate Expense'}
+                            >
+                              <Copy size={18} />
+                            </button>
+                            <button 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setBillToDelete(bill);
+                              }}
+                              className="p-2.5 bg-[#1a211b] border border-[#3d4a3e]/10 hover:bg-[#ba1a1a]/15 text-[#dce5da]/60 hover:text-[#ff4757] rounded-xl transition-all active:scale-90 cursor-pointer flex items-center justify-center"
+                              title={language === 'he' ? 'מחק הוצאה' : 'Delete Expense'}
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Native ad in bills list */}
+                      {idx === 0 && readyBills.length > 2 && (
+                        <div className="py-1">
+                          <AdNative variant="bill" />
+                        </div>
+                      )}
+                    </React.Fragment>
+                  )})

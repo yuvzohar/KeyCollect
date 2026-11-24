@@ -1,0 +1,20 @@
+node_modules/
+build/
+dist/
+www/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Capacitor & Mobile platforms
+/android/
+/ios/
+/.gradle/
+/capacitor.config.ts
+/capacitor.config.json
+/*.properties
+*.apk
+*.aar
+/*.keystore

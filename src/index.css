@@ -1,0 +1,448 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --color-pg-bg: var(--pg-bg);
+  --color-pg-surface: var(--pg-surface);
+  --color-pg-surface-muted: var(--pg-surface-muted);
+  --color-pg-border: var(--pg-border);
+  --color-pg-text: var(--pg-text);
+  --color-pg-text-muted: var(--pg-text-muted);
+  --color-pg-accent: var(--pg-accent);
+  --color-pg-accent-text: var(--pg-accent-text);
+  --color-pg-danger: var(--pg-danger);
+  --color-pg-danger-text: var(--pg-danger-text);
+  
+  @keyframes shimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+  }
+}
+
+:root {
+  --pg-bg: #0e150f;
+  --pg-surface: #161d17;
+  --pg-surface-muted: #1a211b;
+  --pg-border: #2a352c;
+  --pg-text: #eef3ee;
+  --pg-text-muted: #98a899;
+  --pg-accent: #2ecc71;
+  --pg-accent-text: #2ecc71;
+  --pg-danger: #dc2626;
+  --pg-danger-text: #fca5a5;
+}
+
+.theme-light {
+  --pg-bg: #f6f8f5;
+  --pg-surface: #ffffff;
+  --pg-surface-muted: #eef3ee;
+  --pg-border: #d1dbd2;
+  --pg-text: #0f1811;
+  --pg-text-muted: #465748;
+  --pg-accent: #129c47;
+  --pg-accent-text: #129c47;
+  --pg-danger: #b91c1c;
+  --pg-danger-text: #b91c1c;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--pg-bg);
+  color: var(--pg-text);
+}
+
+.bento-pattern {
+  background-image: radial-gradient(circle at 2px 2px, #1a211b 1px, transparent 0);
+  background-size: 40px 40px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(140, 160, 145, 0.4);
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(140, 160, 145, 0.7);
+}
+
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 160, 145, 0.4) transparent;
+}
+
+.theme-light .custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(18, 156, 71, 0.3);
+}
+
+.theme-light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(18, 156, 71, 0.6);
+}
+
+.theme-light .custom-scrollbar {
+  scrollbar-color: rgba(18, 156, 71, 0.3) transparent;
+}
+
+/* ==========================================================================
+   ELEGANT LIGHT MODE (SWISS / MODERN INTERFACE OVERRIDES)
+   ========================================================================== */
+.theme-light,
+html.theme-light,
+body.theme-light {
+  background-color: #f6f8f5 !important;
+  color: #121c15 !important;
+  color-scheme: light !important;
+}
+
+/* Global typography overrides */
+.theme-light body,
+.theme-light input,
+.theme-light select,
+.theme-light textarea,
+.theme-light button:not(.auth-apple-btn):not([data-auth-apple="true"]) {
+  color: #121c15 !important;
+}
+
+/* Ensure Apple Sign-In button text and icons remain white in light mode */
+.theme-light button.auth-apple-btn,
+.theme-light .auth-apple-btn,
+.theme-light .auth-apple-btn *,
+.theme-light [data-auth-apple="true"],
+.theme-light [data-auth-apple="true"] * {
+  color: #ffffff !important;
+  fill: #ffffff !important;
+}
+
+.theme-light h1,
+.theme-light h2,
+.theme-light h3,
+.theme-light h4,
+.theme-light h5,
+.theme-light h6,
+.theme-light .text-white:not([data-auth-apple="true"]):not([data-auth-apple="true"] *):not(.auth-apple-btn):not(.auth-apple-btn *),
+.theme-light [class*="text-white"]:not([data-auth-apple="true"]):not([data-auth-apple="true"] *):not(.auth-apple-btn):not(.auth-apple-btn *),
+.theme-light [class*="text-[#dce5da]"]:not([data-auth-apple="true"]):not([data-auth-apple="true"] *):not(.auth-apple-btn):not(.auth-apple-btn *),
+.theme-light [class*="text-[#e0e8e0]"]:not([data-auth-apple="true"]):not([data-auth-apple="true"] *):not(.auth-apple-btn):not(.auth-apple-btn *),
+.theme-light [class*="text-[#f0f4f0]"]:not([data-auth-apple="true"]):not([data-auth-apple="true"] *):not(.auth-apple-btn):not(.auth-apple-btn *),
+.theme-light [class*="text-[#eef3ee]"]:not([data-auth-apple="true"]):not([data-auth-apple="true"] *):not(.auth-apple-btn):not(.auth-apple-btn *) {
+  color: #0f1811 !important;
+}
+
+/* Secondary muted text */
+.theme-light [class*="text-[#869486]"],
+.theme-light [class*="text-[#5c6e5f]"],
+.theme-light [class*="text-[#849284]"],
+.theme-light [class*="text-[#a4b2a4]"],
+.theme-light [class*="text-[#c3cfc4]"],
+.theme-light [class*="text-[#bbcbbb]"],
+.theme-light [class*="text-[#8b9b8c]"],
+.theme-light [class*="text-[#a3b3a4]"],
+.theme-light [class*="text-[#4a5a4b]"] {
+  color: #4a5a4c !important;
+}
+
+/* Deep base page backgrounds */
+.theme-light .bg-\[\#0a110b\],
+.theme-light .bg-\[\#0a0f0b\],
+.theme-light .bg-\[\#090d0a\],
+.theme-light .bg-\[\#090d09\],
+.theme-light .bg-\[\#0c120d\],
+.theme-light .bg-\[\#0c110d\],
+.theme-light .bg-\[\#0e150f\],
+.theme-light .bg-\[\#0e1410\],
+.theme-light .bg-\[\#010602\],
+.theme-light .bg-\[\#030604\],
+.theme-light .bg-\[\#050705\],
+.theme-light .bg-\[\#060b07\],
+.theme-light .bg-\[\#070b07\],
+.theme-light .bg-\[\#070b08\],
+.theme-light .bg-\[\#090e0a\],
+.theme-light .bg-\[\#0b100c\],
+.theme-light .bg-\[\#0b120c\],
+.theme-light .bg-\[\#0c140e\],
+.theme-light .bg-\[\#0f140f\],
+.theme-light .bg-\[\#0f150f\],
+.theme-light .bg-\[\#0e1c12\],
+.theme-light [class*="bg-[#0a0f0b]"],
+.theme-light [class*="bg-[#0a110b]"],
+.theme-light [class*="bg-[#090d0a]"],
+.theme-light [class*="bg-[#090d09]"],
+.theme-light [class*="bg-[#0c120d]"],
+.theme-light [class*="bg-[#0e150f]"],
+.theme-light [class*="bg-[#0e1410]"],
+.theme-light [class*="bg-[#010602]"],
+.theme-light [class*="bg-[#090e0a]"],
+.theme-light [class*="bg-[#070b08]"],
+.theme-light [class*="bg-[#0b100c]"],
+.theme-light [class*="bg-[#050705]"],
+.theme-light [class*="bg-[#090d09]"],
+.theme-light [class*="bg-[#0e1c12]"] {
+  background-color: #f6f8f5 !important;
+}
+
+/* Header overlays & semi-transparent top bars */
+.theme-light .bg-\[\#0a110b\]\/80,
+.theme-light .bg-\[\#0a110b\]\/90,
+.theme-light .bg-\[\#0e150f\]\/80,
+.theme-light .bg-\[\#0e150f\]\/90,
+.theme-light [class*="bg-[#0a110b]/"],
+.theme-light [class*="bg-[#0e150f]/"],
+.theme-light [class*="bg-[#0a0f0b]/"],
+.theme-light [class*="bg-[#0e1410]/"] {
+  background-color: rgba(246, 248, 245, 0.92) !important;
+  backdrop-filter: blur(8px) !important;
+}
+
+/* Card item containers & surfaces */
+.theme-light .bg-\[\#121a14\],
+.theme-light .bg-\[\#121813\],
+.theme-light .bg-\[\#121914\],
+.theme-light .bg-\[\#111812\],
+.theme-light .bg-\[\#161d17\],
+.theme-light .bg-\[\#161c17\],
+.theme-light .bg-\[\#182119\],
+.theme-light .bg-\[\#18211a\],
+.theme-light [class*="bg-[#121a14]"],
+.theme-light [class*="bg-[#121813]"],
+.theme-light [class*="bg-[#121914]"],
+.theme-light [class*="bg-[#111812]"],
+.theme-light [class*="bg-[#161d17]"],
+.theme-light [class*="bg-[#161c17]"],
+.theme-light [class*="bg-[#182119]"],
+.theme-light [class*="bg-[#18211a]"],
+.theme-light [class*="bg-[#152016]"],
+.theme-light [class*="bg-[#1a231b]"],
+.theme-light [class*="bg-[#1b251d]"],
+.theme-light [class*="bg-[#1e2721]"],
+.theme-light [class*="bg-[#111f14]"],
+.theme-light [class*="bg-[#0e1611]"],
+.theme-light [class*="bg-[#0f1510]"],
+.theme-light [class*="bg-[#0f1611]"],
+.theme-light [class*="bg-[#121c14]"],
+.theme-light [class*="bg-[#152017]"] {
+  background-color: #ffffff !important;
+  box-shadow: 0 4px 20px -2px rgba(18, 28, 21, 0.06), 0 2px 8px -1px rgba(18, 28, 21, 0.03) !important;
+  border-color: #d1dbd2 !important;
+}
+
+/* Secondary inputs, buttons & list element backgrounds */
+.theme-light .bg-\[\#1a211b\],
+.theme-light .bg-\[\#1b241c\],
+.theme-light .bg-\[\#212722\],
+.theme-light .bg-\[\#2a352c\],
+.theme-light .bg-\[\#242f26\],
+.theme-light .bg-white\/5,
+.theme-light [class*="bg-[#1a211b]"],
+.theme-light [class*="bg-[#1b241c]"],
+.theme-light [class*="bg-[#1b251e]"],
+.theme-light [class*="bg-[#1d261f]"],
+.theme-light [class*="bg-[#1d2620]"],
+.theme-light [class*="bg-[#1e2820]"],
+.theme-light [class*="bg-[#212722]"],
+.theme-light [class*="bg-[#2a352c]"],
+.theme-light [class*="bg-[#242f26]"],
+.theme-light [class*="bg-[#2f372f]"],
+.theme-light [class*="bg-[#253227]"],
+.theme-light [class*="bg-[#131d15]"],
+.theme-light [class*="bg-[#172e21]"] {
+  background-color: #f0f4f0 !important;
+  color: #0f1811 !important;
+}
+
+/* Hovers */
+.theme-light .hover\:bg-\[\#1a211b\]:hover,
+.theme-light .hover\:bg-\[\#1b241c\]:hover,
+.theme-light .hover\:bg-\[\#253227\]:hover,
+.theme-light .hover\:bg-white\/5:hover,
+.theme-light [class*="hover:bg-[#1a211b]"]:hover,
+.theme-light [class*="hover:bg-[#1b241c]"]:hover,
+.theme-light [class*="hover:bg-[#212722]"]:hover {
+  background-color: #e2ebe2 !important;
+}
+
+/* Active buttons & solid green accents */
+.theme-light button.bg-\[\#2ece72\],
+.theme-light button.bg-\[\#2ecc71\],
+.theme-light a.bg-\[\#2ece72\],
+.theme-light a.bg-\[\#2ecc71\],
+.theme-light .bg-\[\#2ece72\],
+.theme-light .bg-\[\#2ecc71\] {
+  background-color: #129c47 !important;
+  color: #0e1410 !important;
+}
+
+/* Translucent green backgrounds for icon wrappers & badges */
+.theme-light [class*="bg-[#2ece72]/10"],
+.theme-light [class*="bg-[#2ecc71]/10"],
+.theme-light [class*="bg-[#2ece72]/15"],
+.theme-light [class*="bg-[#2ecc71]/15"],
+.theme-light [class*="bg-[#2ece72]/5"],
+.theme-light [class*="bg-[#2ecc71]/5"],
+.theme-light [class*="bg-[#2ece72]/05"],
+.theme-light [class*="bg-[#2ecc71]/05"] {
+  background-color: rgba(18, 156, 71, 0.12) !important;
+  color: #129c47 !important;
+}
+
+.theme-light [class*="bg-[#2ece72]/20"],
+.theme-light [class*="bg-[#2ecc71]/20"],
+.theme-light [class*="bg-[#2ece72]/25"],
+.theme-light [class*="bg-[#2ecc71]/25"],
+.theme-light [class*="bg-[#2ece72]/30"],
+.theme-light [class*="bg-[#2ecc71]/30"] {
+  background-color: rgba(18, 156, 71, 0.2) !important;
+  color: #129c47 !important;
+}
+
+/* Green text accents */
+.theme-light .text-\[\#2ece72\],
+.theme-light .text-\[\#2ecc71\],
+.theme-light .text-emerald-400,
+.theme-light [class*="text-[#2ece72]"],
+.theme-light [class*="text-[#2ecc71]"] {
+  color: #129c47 !important;
+}
+
+/* Borders */
+.theme-light .border-\[\#1a211b\],
+.theme-light .border-\[\#1c241e\],
+.theme-light .border-\[\#3d4a3e\],
+.theme-light [class*="border-[#1a211b]"],
+.theme-light [class*="border-[#1c241e]"],
+.theme-light [class*="border-[#1d2620]"],
+.theme-light [class*="border-[#1d261f]"],
+.theme-light [class*="border-[#1e2720]"],
+.theme-light [class*="border-[#242f26]"],
+.theme-light [class*="border-[#3d4a3e]"],
+.theme-light [class*="border-[#2a362c]"],
+.theme-light [class*="border-[#2ece72]/20"],
+.theme-light [class*="border-[#2ece72]/30"] {
+  border-color: #d1dbd2 !important;
+}
+
+/* Overlays & Drawers */
+.theme-light .fixed.bg-black\/65,
+.theme-light .fixed.bg-black\/55,
+.theme-light .fixed.bg-black\/60,
+.theme-light .fixed.bg-black\/80,
+.theme-light .fixed[class*="bg-black/"],
+.theme-light .absolute[class*="bg-black/"] {
+  background-color: rgba(18, 28, 21, 0.45) !important;
+  backdrop-filter: blur(4px) !important;
+}
+
+/* Drawer contents */
+.theme-light .reminders-drawer {
+  background-color: #f6f8f5 !important;
+  border-color: #d1dbd2 !important;
+}
+
+/* Specific light mode tooltips, popovers, AI Chatbot and dark dialogs */
+.theme-light #ai-floating-widget-popup,
+.theme-light .bg-\[\#0f1611\],
+.theme-light .bg-\[\#0c140e\],
+.theme-light .bg-\[\#1b120c\],
+.theme-light .bg-\[\#0a110b\],
+.theme-light .bg-\[\#0e140f\],
+.theme-light [class*="bg-[#0f1611]"],
+.theme-light [class*="bg-[#0c140e]"],
+.theme-light [class*="bg-[#1b120c]"],
+.theme-light [class*="bg-[#0a110b]"],
+.theme-light [class*="bg-[#0e140f]"],
+.theme-light [class*="bg-[#182019]"],
+.theme-light [class*="bg-[#121813]"],
+.theme-light [class*="bg-[#111612]"] {
+  background-color: #ffffff !important;
+  color: #0f1811 !important;
+  border-color: #d1dbd2 !important;
+}
+
+.theme-light #ai-floating-widget-popup .prose-invert,
+.theme-light #ai-floating-widget-popup .prose-invert p,
+.theme-light #ai-floating-widget-popup .prose-invert span,
+.theme-light #ai-floating-widget-popup .prose-invert li,
+.theme-light #ai-floating-widget-popup .prose-invert strong {
+  color: #0f1811 !important;
+}
+
+/* Bento backdrop lines */
+.theme-light .bento-pattern {
+  background-image: radial-gradient(circle at 2px 2px, #d0dbd1 1.5px, transparent 0) !important;
+}
+
+/* Form inputs, textareas, placeholders */
+.theme-light input,
+.theme-light textarea,
+.theme-light select {
+  background-color: #ffffff !important;
+  color: #0f1811 !important;
+  border-color: #d1dbd2 !important;
+}
+
+.theme-light input::placeholder,
+.theme-light textarea::placeholder {
+  color: #798a7c !important;
+}
+
+.theme-light select option {
+  background-color: #ffffff !important;
+  color: #121c15 !important;
+}
+
+/* Chart text adjustments */
+.theme-light g.recharts-cartesian-axis text {
+  fill: #4a5c4d !important;
+}
+.theme-light .recharts-tooltip-cursor {
+  stroke: #4a5c4d !important;
+}
+.theme-light .recharts-default-tooltip {
+  background-color: #ffffff !important;
+  border-color: #d1dbd2 !important;
+  color: #121c15 !important;
+}
+
+/* Guarantee Apple Sign-In text and SVG icon remain pure white in all themes */
+.auth-apple-btn,
+.auth-apple-btn *,
+[data-auth-apple="true"],
+[data-auth-apple="true"] *,
+.theme-light .auth-apple-btn,
+.theme-light .auth-apple-btn *,
+.theme-light [data-auth-apple="true"],
+.theme-light [data-auth-apple="true"] *,
+.keep-white-ink,
+.keep-white-ink *,
+.theme-light .keep-white-ink,
+.theme-light .keep-white-ink * {
+  color: #ffffff !important;
+}
+
+.auth-apple-btn svg,
+[data-auth-apple="true"] svg,
+.theme-light .auth-apple-btn svg,
+.theme-light [data-auth-apple="true"] svg {
+  fill: #ffffff !important;
+}
+

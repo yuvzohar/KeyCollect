@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 80" width="270" height="80">
+  <rect x="1" y="1" width="268" height="78" rx="14" ry="14" fill="#000000" stroke="#a6a6a6" stroke-width="2"/>
+  <g transform="translate(20, 14)" fill="#ffffff">
+    <!-- Apple Logo -->
+    <path d="M28.4 25.8c-.1-5.7 4.7-8.5 4.9-8.6-2.7-3.9-6.8-4.4-8.3-4.5-3.5-.4-6.9 2.1-8.7 2.1-1.8 0-4.6-2-7.5-2-3.9 0-7.4 2.2-9.4 5.7-4 7-1 17.3 2.9 22.9 1.9 2.7 4.2 5.8 7.2 5.7 2.8-.1 3.9-1.8 7.3-1.8 3.4 0 4.4 1.8 7.4 1.7 3-.1 5-2.7 6.9-5.5 2.2-3.2 3.1-6.3 3.1-6.5-.1-.1-5.9-2.3-5.9-9.2zM23.6 9.4c1.6-1.9 2.6-4.6 2.3-7.3-2.3.1-5 1.5-6.6 3.4-1.4 1.6-2.6 4.3-2.3 6.9 2.5.2 5.1-1.2 6.6-3z"/>
+  </g>
+  <text x="70" y="28" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="500">Download on the</text>
+  <text x="70" y="58" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="700">App Store</text>
+</svg>

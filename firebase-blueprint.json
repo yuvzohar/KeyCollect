@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "User account information and settings",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": "string" },
+        "company": { "type": "string" },
+        "image": { "type": "string" },
+        "toolUsage": { "type": "object", "description": "Persistent map of monthly/cycle tool usage and credits" }
+      },
+      "required": ["email"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "A real estate property managed by the user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "type": { "type": "string" },
+        "status": { "type": "string" },
+        "image": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["name", "ownerId"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "A person or entity related to property management",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "image": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["name", "ownerId"]
+    },
+    "Tenant": {
+      "title": "Tenant",
+      "description": "A tenant profile associated with a managed property",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["firstName", "lastName", "ownerId"]
+    },
+    "SupplierService": {
+      "title": "Supplier Service",
+      "description": "Supplier or Service provider registry information",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "details": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["name", "category", "ownerId"]
+    },
+    "SystemMessage": {
+      "title": "System Message",
+      "description": "A global notification or system update message shown in-app",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "linkText": { "type": "string" },
+        "linkUrl": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["text", "active"]
+    },
+    "FCMNotification": {
+      "title": "FCM Notification",
+      "description": "FCM Notification message record shown as global alert",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["title", "body"]
+    },
+    "DocumentScan": {
+      "title": "Document Scan",
+      "description": "Smart Docs analyzed document reports and historical scans",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "report": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "isSecure": { "type": "boolean" }
+      },
+      "required": ["fileName", "report", "ownerId"]
+    },
+    "BlogArticle": {
+      "title": "Blog Article",
+      "description": "Educational or news blog article for real estate and design",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "category": { "type": "string" },
+        "author": { "type": "string" },
+        "authorRole": { "type": "string" },
+        "authorImage": { "type": "string" },
+        "readTime": { "type": "string" },
+        "publishedAt": { "type": "string" },
+        "coverImage": { "type": "string" },
+        "content": { "type": "string" },
+        "likes": { "type": "number" },
+        "dislikes": { "type": "number" },
+        "ratingSum": { "type": "number" },
+        "ratingCount": { "type": "number" }
+      },
+      "required": ["title", "category"]
+    },
+    "DesignRating": {
+      "title": "Design Rating",
+      "description": "User satisfaction feedback ratings (thumb up / thumb down) for generated AI designs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "designId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "style": { "type": "string" },
+        "rating": { "type": "string", "enum": ["thumb_up", "thumb_down", "neutral"] },
+        "thumbUp": { "type": "boolean" },
+        "thumbDown": { "type": "boolean" },
+        "userTier": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["designId", "userId", "rating"]
+    },
+    "GmailIntegration": {
+      "title": "Gmail Integration",
+      "description": "User sandboxed Google Mail MCP server configuration and detected billing records",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "connected": { "type": "boolean" },
+        "accountEmail": { "type": "string" },
+        "authStatus": { "type": "string" },
+        "aiAgentActive": { "type": "boolean" },
+        "scanIntervalSec": { "type": "number" },
+        "lastScanTimestamp": { "type": "number" },
+        "mcpAuthToken": { "type": "string" },
+        "detectedEmails": { "type": "array" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["userId", "connected"]
+    },
+    "AnalyticsEvent": {
+      "title": "Analytics Event",
+      "description": "Reported user actions, CTA clicks, and feature usage events",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "eventName": { "type": "string" },
+        "params": { "type": "object" },
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "timestamp": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["eventName", "timestamp", "createdAt"]
+    },
+    "StandaloneFile": {
+      "title": "Standalone File",
+      "description": "User uploaded document or image stored in the Files Manager",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string" },
+        "rawType": { "type": "string" },
+        "size": { "type": "string" },
+        "byteSize": { "type": "number" },
+        "dataUrl": { "type": "string" },
+        "hasChunks": { "type": "boolean" },
+        "totalChunks": { "type": "number" },
+        "dateAdded": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "propertyName": { "type": "string" },
+        "notes": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "ownerEmail": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "ownerId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile data"
+    },
+    "/standalone_files/{fileId}": {
+      "schema": "StandaloneFile",
+      "description": "Global synchronized standalone files and user documents across environments"
+    },
+    "/properties/{propertyId}": {
+      "schema": "Property",
+      "description": "Property data"
+    },
+    "/contacts/{contactId}": {
+      "schema": "Contact",
+      "description": "Contact data"
+    },
+    "/tenants/{tenantId}": {
+      "schema": "Tenant",
+      "description": "Tenant profile data"
+    },
+    "/services/{serviceId}": {
+      "schema": "SupplierService",
+      "description": "Supplier registry data"
+    },
+    "/system_messages/{messageId}": {
+      "schema": "SystemMessage",
+      "description": "System message data for in-app notification bars"
+    },
+    "/fcm_notifications/{notificationId}": {
+      "schema": "FCMNotification",
+      "description": "FCM notification data for push notification sync"
+    },
+    "/document_scans/{scanId}": {
+      "schema": "DocumentScan",
+      "description": "Smart Docs document scans and analysis report history"
+    },
+    "/blogs/{blogId}": {
+      "schema": "BlogArticle",
+      "description": "Blog articles, ratings, and reaction metadata"
+    },
+    "/design_ratings/{ratingId}": {
+      "schema": "DesignRating",
+      "description": "Ratings and user satisfaction feedback on generated AI property designs"
+    },
+    "/gmail_integrations/{userId}": {
+      "schema": "GmailIntegration",
+      "description": "User-isolated Gmail MCP integration configuration and detected payment emails"
+    },
+    "/analytics_events/{eventId}": {
+      "schema": "AnalyticsEvent",
+      "description": "Live event records for monitoring app CTAs, feature usage, and user actions"
+    }
+  }
+}

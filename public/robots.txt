@@ -1,0 +1,68 @@
+# PropertyGenius robots.txt
+# Comprehensive web crawler, search engine & AI bot permissions
+
+User-agent: *
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /sitemap.xml
+Allow: /.well-known/
+Disallow: /api/
+
+# OpenAI / ChatGPT search crawler & bots
+User-agent: GPTBot
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /llms.txt
+Allow: /llms-full.txt
+
+# Google Gemini / Google Search & Extended AI
+User-agent: Googlebot
+Allow: /
+User-agent: Google-Extended
+Allow: /
+
+# Anthropic Claude AI
+User-agent: ClaudeBot
+Allow: /
+Allow: /llms.txt
+User-agent: anthropic-ai
+Allow: /
+
+# Perplexity AI Search
+User-agent: PerplexityBot
+Allow: /
+Allow: /llms.txt
+
+# Microsoft Copilot & Bingbot
+User-agent: Bingbot
+Allow: /
+User-agent: Microsoft-BingBot
+Allow: /
+
+# Apple Intelligence
+User-agent: Applebot
+Allow: /
+User-agent: Applebot-Extended
+Allow: /
+
+# Meta AI & Amazonbot
+User-agent: Meta-ExternalAgent
+Allow: /
+User-agent: Amazonbot
+Allow: /
+
+# Common Crawl & Open Source AI Indexers
+User-agent: CCBot
+Allow: /
+User-agent: Diffbot
+Allow: /
+User-agent: YouBot
+Allow: /
+
+# Sitemap Location
+Sitemap: https://propertygenius.app/sitemap.xml

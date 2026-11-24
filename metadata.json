@@ -1,0 +1,11 @@
+{
+  "name": "KeyCollect",
+  "description": "KeyCollect is a SaaS platform helping property owners and property managers manage every stage of ownership - from acquisition and planning to renovation, rental management, and eventual sale. All from a single platform.",
+  "requestFramePermissions": [
+    "geolocation",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
