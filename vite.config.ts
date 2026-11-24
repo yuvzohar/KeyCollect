@@ -17,6 +17,7 @@ export default defineConfig(({mode}) => {
     },
     build: {
       target: 'es2022',
+      sourcemap: false,
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

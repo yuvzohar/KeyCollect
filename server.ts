@@ -1561,20 +1561,79 @@ async function startServer() {
     return null;
   }
 
-  // Helper to extract text from PDF files using pdfjs-dist
+  // Lightweight zero-dependency helper to extract text hints from PDF buffers using Node's built-in zlib
   async function extractTextFromPdfBuffer(buffer: Buffer): Promise<string> {
     try {
-      const pdfjsLib: any = await import("pdfjs-dist/legacy/build/pdf.mjs");
-      const uint8 = new Uint8Array(buffer);
-      const doc = await pdfjsLib.getDocument({ data: uint8 }).promise;
-      let fullText = "";
-      for (let p = 1; p <= Math.min(doc.numPages, 10); p++) {
-        const page = await doc.getPage(p);
-        const content = await page.getTextContent();
-        const pageText = content.items.map((item: any) => item.str).join(" ");
-        fullText += pageText + "\n";
+      const decodePdfLiteral = (raw: string): string => {
+        return raw
+          .replace(/\\n/g, "\n")
+          .replace(/\\r/g, "\r")
+          .replace(/\\t/g, "\t")
+          .replace(/\\([()\\])/g, "$1")
+          .replace(/\\([0-7]{1,3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)));
+      };
+
+      const extractOperators = (content: string): string => {
+        const chunks: string[] = [];
+        // Match (...) Tj and [...] TJ PDF text operators
+        const tjRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj/g;
+        let m: RegExpExecArray | null;
+        while ((m = tjRegex.exec(content)) !== null) {
+          chunks.push(decodePdfLiteral(m[1]));
+        }
+        const tjArrRegex = /\[([^\]]+)\]\s*TJ/g;
+        while ((m = tjArrRegex.exec(content)) !== null) {
+          const inner = m[1];
+          const strRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)/g;
+          let sm: RegExpExecArray | null;
+          let line = "";
+          while ((sm = strRegex.exec(inner)) !== null) {
+            line += decodePdfLiteral(sm[1]);
+          }
+          if (line.trim()) chunks.push(line);
+        }
+        return chunks.join(" ");
+      };
+
+      const parts: string[] = [];
+      const streamStartToken = Buffer.from("stream");
+      const streamEndToken = Buffer.from("endstream");
+      let offset = 0;
+      let streamCount = 0;
+
+      while (offset < buffer.length && streamCount < 60) {
+        const sIdx = buffer.indexOf(streamStartToken, offset);
+        if (sIdx === -1) break;
+        let dataStart = sIdx + streamStartToken.length;
+        if (buffer[dataStart] === 0x0d && buffer[dataStart + 1] === 0x0a) dataStart += 2;
+        else if (buffer[dataStart] === 0x0a || buffer[dataStart] === 0x0d) dataStart += 1;
+
+        const eIdx = buffer.indexOf(streamEndToken, dataStart);
+        if (eIdx === -1) break;
+
+        const rawStream = buffer.subarray(dataStart, eIdx);
+        streamCount++;
+
+        let decoded: string | null = null;
+        try {
+          decoded = zlib.inflateSync(rawStream).toString("latin1");
+        } catch {
+          try {
+            decoded = zlib.inflateRawSync(rawStream).toString("latin1");
+          } catch {
+            decoded = rawStream.toString("latin1");
+          }
+        }
+
+        if (decoded && (decoded.includes("Tj") || decoded.includes("TJ"))) {
+          const text = extractOperators(decoded);
+          if (text.trim()) parts.push(text.trim());
+        }
+        offset = eIdx + streamEndToken.length;
       }
-      return fullText;
+
+      const fullText = parts.join("\n").replace(/[^\x20-\x7E\u00A0-\u05FF\n]+/g, " ").replace(/\s+/g, " ").trim();
+      return fullText.slice(0, 8000);
     } catch (err) {
       console.warn("[PDF Text Extractor] Warning extracting text:", err);
       return "";

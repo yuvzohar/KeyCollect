@@ -1,8 +1,9 @@
-import { Capacitor } from '@capacitor/core';
-import { AdMob } from '@capacitor-community/admob';
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from '../lib/storage';
 
-export const isNativeMobile = typeof window !== 'undefined' && Capacitor.isNativePlatform();
+const getCapacitorBridge = (): any =>
+  typeof window !== 'undefined' ? (window as any).Capacitor : undefined;
+
+export const isNativeMobile = Boolean(getCapacitorBridge()?.isNativePlatform?.());
 
 export interface AdMobNetwork {
   id: string;
@@ -287,7 +288,10 @@ class AdService {
     if (isNativeMobile) {
       try {
         console.log('[AdMobService] iOS/Android Native container detected. Initializing AdMob Native client...');
-        await AdMob.initialize();
+        const nativeAdMob = getCapacitorBridge()?.Plugins?.AdMob;
+        if (nativeAdMob && typeof nativeAdMob.initialize === 'function') {
+          await nativeAdMob.initialize();
+        }
         console.log('[AdMobService] AdMob Mobile Ads SDK successfully loaded.');
       } catch (err) {
         console.error('[AdMobService] Core plugin initialize failed. Running simulated mediation.', err);
