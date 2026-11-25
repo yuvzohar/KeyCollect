@@ -258,7 +258,7 @@ To accurately measure a property's true financial yield, focus on these three co
 ---
 
 ### Key Takeaway
-Successful investors treat real estate as an operational asset class. Regularly re-evaluate your rental yields against prevailing market rates, keep reserves liquid, and leverage modern digital tools like Property Genius to automate lease management.
+Successful investors treat real estate as an operational asset class. Regularly re-evaluate your rental yields against prevailing market rates, keep reserves liquid, and leverage modern digital tools like KeyCollect to automate lease management.
 `,
     contentHe: `
 ### נוף הנדל״ן בשנת 2026
@@ -994,7 +994,7 @@ A key concern for modern renters is digital privacy. Landlords must implement et
 
 * **Zero Surveillance in Private Areas:** Never install indoor cameras or microphones in leased spaces. Restrict smart exterior cameras strictly to common perimeter building access points.
 * **Tenant Digital Isolation:** Provide tenants with their own localized administrative profile during lease tenure. The landlord should retain emergency master physical key and master override access only.
-* **Automated Factory Reset on Move-Out:** Include smart device reset as a standard line item on the move-out inspection checklist in Property Genius to ensure all previous tenant credentials and Wi-Fi networks are wiped clean.
+* **Automated Factory Reset on Move-Out:** Include smart device reset as a standard line item on the move-out inspection checklist in KeyCollect to ensure all previous tenant credentials and Wi-Fi networks are wiped clean.
 
 ---
 
@@ -1063,7 +1063,7 @@ Smart home upgrades are one of the highest-yielding capital expenditures availab
 היבט קריטי לשוכרים מודרניים הוא פרטיות המידע. בעלי דירות נדרשים לפעול לפי פרוטוקול אתי:
 * **אפס מעקב בחללים פרטיים:** אין להתקין מצלמות או מיקרופונים בתוך הנכס. מצלמות אבטחה מותרות אך ורק בגישה חיצונית או חדר מדרגות.
 * **בידוד הרשאות:** מתן פרופיל ניהול מקומי לדייר במהלך תקופת השכירות. למשכיר שמורה גישת חירום בלבד.
-* **איפוס מלא בעת סיום שכירות:** ביצוע איפוס חומרה מלא כחלק מצ׳ק-ליסט המסירה ב-Property Genius להסרת כל מידע אישי ורשתות קודמות.
+* **איפוס מלא בעת סיום שכירות:** ביצוע איפוס חומרה מלא כחלק מצ׳ק-ליסט המסירה ב-KeyCollect להסרת כל מידע אישי ורשתות קודמות.
 
 ---
 

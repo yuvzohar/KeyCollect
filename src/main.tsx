@@ -120,7 +120,7 @@ try {
       <div style="min-height:100vh;background:#0e140f;color:#dce5da;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;">
         <div style="background:#121a14;border:1px solid rgba(46,204,113,0.2);border-radius:24px;padding:32px;max-width:480px;text-align:center;box-shadow:0 20px 40px rgba(0,0,0,0.5);">
           <div style="width:56px;height:56px;background:rgba(46,204,113,0.1);border-radius:16px;display:flex;align-items:center;justify-content:center;margin:0 auto 20px;color:#2ecc71;font-size:24px;">⚙️</div>
-          <h2 style="color:#ffffff;font-size:20px;font-weight:700;margin-bottom:12px;">PropertyGenius</h2>
+          <h2 style="color:#ffffff;font-size:20px;font-weight:700;margin-bottom:12px;">KeyCollect</h2>
           <p style="color:#869486;font-size:14px;line-height:1.5;margin-bottom:24px;">The application encountered an initialization restriction. Click below to reload.</p>
           <button onclick="window.location.reload()" style="width:100%;background:#2ecc71;color:#000000;font-weight:800;font-size:14px;padding:14px;border:none;border-radius:12px;cursor:pointer;">Reload Application</button>
         </div>

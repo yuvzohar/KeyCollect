@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useLanguage } from '../lib/LanguageContext';
 import { Screen, TransitionDirection } from '../types';
-import { AppLogo } from './AppLogo';
+import { AppWordmark } from './AppLogo';
 import { Navigation } from './LegacyHelpers';
 import { APP_VERSION } from '../version';
 import { CrossPromotionCard } from './CrossPromotionCard';
@@ -36,21 +36,19 @@ export function AboutScreen({ onNavigate }: { onNavigate: (s: Screen, d: Transit
           <span className={`text-[10px] font-semibold uppercase tracking-widest text-center ${
             isLight ? 'text-[#4a5a4c]' : 'text-[#869486]'
           }`}>
-            {isRTL ? 'מידע על האפליקציה והעומדים מאחוריה' : 'Details about Property Genius'}
+            {isRTL ? 'מידע על האפליקציה והעומדים מאחוריה' : 'Details about KeyCollect'}
           </span>
         </div>
       </header>
 
       <main className="mt-24 px-4 sm:px-6 max-w-xl mx-auto space-y-6 text-center">
-        {/* APP ICON EMBLEM */}
+        {/* APP LOGO EMBLEM */}
         <div className="py-6 flex flex-col items-center justify-center space-y-4">
           <div className="filter drop-shadow-xl">
-            <AppLogo size={108} />
+            <AppWordmark height={48} />
           </div>
           <div>
-            <h2 className={`text-2xl font-black tracking-tight ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
-              Property Genius
-            </h2>
+            <h2 className="sr-only">KeyCollect</h2>
             <span className="text-xs bg-[#2ecc71]/10 text-[#2ecc71] border border-[#2ecc71]/20 px-3 py-1 rounded-full font-bold mt-1 inline-block">
               Version {APP_VERSION}
             </span>
@@ -68,8 +66,8 @@ export function AboutScreen({ onNavigate }: { onNavigate: (s: Screen, d: Transit
           </h3>
           <p className={`text-sm ${isLight ? 'text-gray-700' : 'text-[#dce5da]'} leading-relaxed`}>
             {isRTL 
-              ? 'PropertyGenius מסייעת לבעלי נכסים ולמשקיעים לנהל את הנכסים שלהם, לעקוב אחר הביצועים ולקבל החלטות נדל״ן חכמות יותר. כלי AI עוצמתיים מפשטים את ניתוח הנכסים, הניהול הפיננסי, התכנון והמשימות היומיומיות.'
-              : 'PropertyGenius helps property owners and investors manage their properties, track performance, and make smarter real-estate decisions. Powerful AI tools simplify property analysis, financial management, planning, and everyday tasks.'}
+              ? 'KeyCollect מסייעת לבעלי נכסים ולמשקיעים לנהל את הנכסים שלהם, לעקוב אחר הביצועים ולקבל החלטות נדל״ן חכמות יותר. כלי AI עוצמתיים מפשטים את ניתוח הנכסים, הניהול הפיננסי, התכנון והמשימות היומיומיות.'
+              : 'KeyCollect helps property owners and investors manage their properties, track performance, and make smarter real-estate decisions. Powerful AI tools simplify property analysis, financial management, planning, and everyday tasks.'}
           </p>
         </section>
 
@@ -108,7 +106,7 @@ export function AboutScreen({ onNavigate }: { onNavigate: (s: Screen, d: Transit
           <p className={`text-[10px] font-mono select-none uppercase tracking-widest ${
             isLight ? 'text-[#5a6b5c]' : 'text-[#4d5c4e]'
           }`}>
-            © 2026 Property Genius Inc. All rights reserved.
+            © 2026 KeyCollect Inc. All rights reserved.
           </p>
         </div>
       </main>

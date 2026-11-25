@@ -349,7 +349,7 @@ export function generatePerformanceReportPdf({
     doc.setFont("Helvetica", "bold");
     doc.setFontSize(8);
     doc.setTextColor(TEXT_MUTED);
-    doc.text("PROPERTYGENIUS | ASSET PERFORMANCE INTELLIGENCE", margin, 38);
+    doc.text("KEYCOLLECT | ASSET PERFORMANCE INTELLIGENCE", margin, 38);
     doc.text(isWeekly ? "WEEKLY PROPERTY PULSE" : "MONTHLY PERFORMANCE REPORT", pageWidth - margin, 38, { align: "right" });
 
     // Footer
@@ -376,7 +376,7 @@ export function generatePerformanceReportPdf({
     doc.setFont("Helvetica", "bold");
     doc.setFontSize(22);
     doc.setTextColor(TEXT_DARK);
-    doc.text("PropertyGenius", margin, 80);
+    doc.text("KeyCollect", margin, 80);
 
     doc.setFontSize(9);
     doc.setFont("Helvetica", "bold");
@@ -403,7 +403,7 @@ export function generatePerformanceReportPdf({
       doc.setFont("Helvetica", "normal");
       doc.setFontSize(9.5);
       doc.setTextColor(TEXT_MUTED);
-      const emptyMsg = "Your portfolio currently has no active properties. Add your first property in PropertyGenius to start receiving automated weekly performance summaries, renovation tracking, and tenant revenue analytics.";
+      const emptyMsg = "Your portfolio currently has no active properties. Add your first property in KeyCollect to start receiving automated weekly performance summaries, renovation tracking, and tenant revenue analytics.";
       const splitMsg = doc.splitTextToSize(emptyMsg, contentWidth - 40);
       doc.text(splitMsg, margin + 20, 195);
     } else {
@@ -931,7 +931,7 @@ export function generatePerformanceReportPdf({
     doc.setFont("Helvetica", "bold");
     doc.setFontSize(22);
     doc.setTextColor(TEXT_DARK);
-    doc.text("PropertyGenius", margin, 80);
+    doc.text("KeyCollect", margin, 80);
 
     doc.setFontSize(9);
     doc.setFont("Helvetica", "bold");

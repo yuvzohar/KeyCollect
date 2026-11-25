@@ -187,7 +187,7 @@ export function OnboardingTour({
       steps: [
         {
           category: 'Setup',
-          title: 'Welcome to PropertyGenius',
+          title: 'Welcome to KeyCollect',
           subtitle: 'Choose your language and theme',
           desc: 'Everything you need to track rent, bills, repairs, and leases for every property — organized in one calm workspace.',
           icon: Globe,
@@ -229,7 +229,7 @@ export function OnboardingTour({
       steps: [
         {
           category: 'Настройка',
-          title: 'Добро пожаловать в PropertyGenius',
+          title: 'Добро пожаловать в KeyCollect',
           subtitle: 'Выберите язык и тему',
           desc: 'Всё необходимое для учёта аренды, счетов, ремонтов и договоров по каждому объекту — в одном удобном пространстве.',
           icon: Globe,
@@ -271,7 +271,7 @@ export function OnboardingTour({
       steps: [
         {
           category: 'Configuration',
-          title: 'Bienvenue sur PropertyGenius',
+          title: 'Bienvenue sur KeyCollect',
           subtitle: 'Choisissez votre langue et thème',
           desc: 'Tout ce dont vous avez besoin pour suivre loyers, factures, réparations et baux — réuni dans un seul espace clair.',
           icon: Globe,
@@ -313,7 +313,7 @@ export function OnboardingTour({
       steps: [
         {
           category: '设置',
-          title: '欢迎使用 PropertyGenius',
+          title: '欢迎使用 KeyCollect',
           subtitle: '选择您的语言与主题',
           desc: '一站式管理每处房产的租金、账单、维修与租约，让资产管理井井有条。',
           icon: Globe,
@@ -355,7 +355,7 @@ export function OnboardingTour({
       steps: [
         {
           category: 'הגדרה',
-          title: 'ברוך הבא ל-PropertyGenius',
+          title: 'ברוך הבא ל-KeyCollect',
           subtitle: 'בחר שפה וערכת תצוגה',
           desc: 'כל מה שצריך כדי לעקוב אחר שכירות, חשבונות, תיקונים וחוזים לכל נכס — במקום אחד מסודר.',
           icon: Globe,
@@ -397,7 +397,7 @@ export function OnboardingTour({
       steps: [
         {
           category: 'الإعداد',
-          title: 'مرحباً بك في PropertyGenius',
+          title: 'مرحباً بك في KeyCollect',
           subtitle: 'اختر لغتك والمظهر المفضل',
           desc: 'كل ما تحتاجه لتتبع الإيجارات والفواتير والصيانة وعقود الإيجار لكل عقار — في مساحة عمل واحدة واضحة.',
           icon: Globe,

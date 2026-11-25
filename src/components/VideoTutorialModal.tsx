@@ -91,7 +91,7 @@ export function VideoTutorialModal({
             <iframe
               key={`video-iframe-${key}`}
               src={targetVideoUrl}
-              title={title || "PropertyGenius - Add Milestone"}
+              title={title || "KeyCollect - Add Milestone"}
               className="absolute inset-0 w-full h-full border-0"
               referrerPolicy="unsafe-url"
               allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share; fullscreen"

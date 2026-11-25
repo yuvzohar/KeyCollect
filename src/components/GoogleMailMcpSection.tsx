@@ -319,8 +319,8 @@ export function GoogleMailMcpSection({ userProfile, onTriggerEmailAction }: Goog
               isLight ? 'text-slate-600' : 'text-[#869486]'
             }`}>
               {isHebrew
-                ? 'חיבור לחשבון ה-Google Mail שלך באמצעות שרת MCP. סוכן ה-AI של PropertyGenius רץ באופן רציף ברקע, בוחן הודעות דוא"ל, מזהה בקשות תשלום ואישורי חשבוניות, ומציג התראות לפעולה מיידית.'
-                : 'Connect your Google Mail account via MCP server. The PropertyGenius AI background agent autonomously monitors emails for bill payment requests & payment confirmations, triggering immediate in-app and browser notifications.'}
+                ? 'חיבור לחשבון ה-Google Mail שלך באמצעות שרת MCP. סוכן ה-AI של KeyCollect רץ באופן רציף ברקע, בוחן הודעות דוא"ל, מזהה בקשות תשלום ואישורי חשבוניות, ומציג התראות לפעולה מיידית.'
+                : 'Connect your Google Mail account via MCP server. The KeyCollect AI background agent autonomously monitors emails for bill payment requests & payment confirmations, triggering immediate in-app and browser notifications.'}
             </p>
           </div>
         </div>

@@ -221,7 +221,7 @@ export function ServicesSearchDrawer({
             ? `משתמשי FREE מוגבלים ל-3 חיפושים בחודש. שדרג ל-PRO עכשיו לקבלת 15 חיפושים בחודש!` 
             : language === 'ar'
               ? 'مستخدمو الباقة المجانية مقيدون بـ 3 عمليات بحث شهرياً. قم بالترقية إلى PRO للحصول على 15 بحثاً شهرياً!'
-              : `FREE users are limited to 3 searches per month. Upgrade to PropertyGenius PRO now to get 15 attempts/month!`);
+              : `FREE users are limited to 3 searches per month. Upgrade to KeyCollect PRO now to get 15 attempts/month!`);
         onShowUpgrade(title, message);
       }
       return;
@@ -336,7 +336,7 @@ export function ServicesSearchDrawer({
       lines.push('');
     });
 
-    lines.push('Generated via PropertyGenius Service Radar');
+    lines.push('Generated via KeyCollect Service Radar');
     return lines.join('\n');
   };
 

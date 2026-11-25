@@ -231,8 +231,8 @@ export function TenantsRadarDrawer({
           : (language === 'he'
             ? 'רדאר שוכרים מוגבל לחיפוש אחד בלבד בחשבון החינמי. שדרג כעת למנוי PRO כדי ליהנות מ-10 חיפושים בחודש, דוחות מותאמים אישית וכלים מתקדמים נוספים!'
             : language === 'ar'
-              ? 'رادار المستأجرين يتيح بحثاً واحداً فقط في الخطة المجانية. قم بالترقية إلى PropertyGenius PRO للحصول على 10 عمليات بحث شهرياً وتقارير مخصصة وأدوات احترافية!'
-              : 'Tenants Radar is limited to 1 search on the free plan. Upgrade to PropertyGenius PRO now to unlock 10 searches per month, export custom reports, and remove ads!');
+              ? 'رادار المستأجرين يتيح بحثاً واحداً فقط في الخطة المجانية. قم بالترقية إلى KeyCollect PRO للحصول على 10 عمليات بحث شهرياً وتقارير مخصصة وأدوات احترافية!'
+              : 'Tenants Radar is limited to 1 search on the free plan. Upgrade to KeyCollect PRO now to unlock 10 searches per month, export custom reports, and remove ads!');
         onShowUpgrade(title, message);
         onClose();
       }
@@ -271,8 +271,8 @@ export function TenantsRadarDrawer({
           : (language === 'he'
             ? 'רדאר שוכרים מוגבל לחיפוש אחד בלבד בחשבון החינמי. שדרג כעת למנוי PRO כדי ליהנות מ-10 חיפושים בחודש, דוחות מותאמים אישית וכלים מתקדמים נוספים!'
             : language === 'ar'
-              ? 'رادار المستأجرين يتيح بحثاً واحداً فقط في الخطة المجانية. قم بالترقية إلى PropertyGenius PRO للحصول على 10 عمليات بحث شهرياً وتقارير مخصصة وأدوات احترافية!'
-              : 'Tenants Radar is limited to 1 search on the free plan. Upgrade to PropertyGenius PRO now to unlock 10 searches per month, export custom reports, and remove ads!');
+              ? 'رادار المستأجرين يتيح بحثاً واحداً فقط في الخطة المجانية. قم بالترقية إلى KeyCollect PRO للحصول على 10 عمليات بحث شهرياً وتقارير مخصصة وأدوات احترافية!'
+              : 'Tenants Radar is limited to 1 search on the free plan. Upgrade to KeyCollect PRO now to unlock 10 searches per month, export custom reports, and remove ads!');
         onShowUpgrade(title, message);
       }
       return;
@@ -379,7 +379,7 @@ export function TenantsRadarDrawer({
                     ? 'הגעת למגבלת שימוש החינמית (שימוש אחד למשתמש חינמי). שדרג כעת למנוי PRO כדי להנות מ-10 חיפושים בחודש וכלים מתקדמים נוספים!'
                     : language === 'ar'
                       ? 'لقد استنفدت حد الخطة المجانية (بحث واحد فقط). قم بالترقية الآن إلى باقة PRO للاستمتاع بـ 10 عمليات بحث شهرياً وأدوات متقدمة!'
-                      : 'You have reached the free plan limit of 1 search. Upgrade to PropertyGenius PRO now to unlock 10 searches per month, export custom reports, and remove ads!')
+                      : 'You have reached the free plan limit of 1 search. Upgrade to KeyCollect PRO now to unlock 10 searches per month, export custom reports, and remove ads!')
                 }
               </p>
             </div>
@@ -399,8 +399,8 @@ export function TenantsRadarDrawer({
                     : (language === 'he'
                       ? 'רדאר שוכרים מוגבל לחיפוש אחד בלבד בחשבון החינמי. שדרג כעת למנוי PRO כדי ליהנות מ-10 חיפושים בחודש, דוחות מותאמים אישית וכלים מתקדמים נוספים!'
                       : language === 'ar'
-                        ? 'رادار المستأجرين يتيح بحثاً واحداً فقط في الخطة المجانية. قم بالترقية إلى PropertyGenius PRO للحصول على 10 عمليات بحث شهرياً وتقارير مخصصة وأدوات احترافية!'
-                        : 'Tenants Radar is limited to 1 search on the free plan. Upgrade to PropertyGenius PRO now to unlock 10 searches per month, export custom reports, and remove ads!');
+                        ? 'رادار المستأجرين يتيح بحثاً واحداً فقط في الخطة المجانية. قم بالترقية إلى KeyCollect PRO للحصول على 10 عمليات بحث شهرياً وتقارير مخصصة وأدوات احترافية!'
+                        : 'Tenants Radar is limited to 1 search on the free plan. Upgrade to KeyCollect PRO now to unlock 10 searches per month, export custom reports, and remove ads!');
                   onShowUpgrade(title, message);
                 } else {
                   onNavigate('billing', 'push');

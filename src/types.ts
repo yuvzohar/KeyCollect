@@ -313,6 +313,9 @@ export interface UserProfile {
   hubspotCustomerId?: string;
   androidPromoShown?: boolean;
   demoPropertyDeleted?: boolean;
+  referralSource?: string;
+  referralSourceOther?: string;
+  onboardingCompleted?: boolean;
 }
 
 export interface NavigationState {

@@ -16,7 +16,7 @@ const MODAL_TEXTS: Record<string, { title: string; subtitle: string; desc: strin
     desc: "To ensure you receive live alerts for task reminders, rent payment deadlines, and milestone updates, you must confirm the notification permission request from your device or browser.",
     enableBtn: "Confirm & Enable Notifications",
     cancelBtn: "Continue Without Alerts",
-    deniedNote: "If your browser blocked notifications, please tap the lock icon in your address bar to allow notifications for Property Genius."
+    deniedNote: "If your browser blocked notifications, please tap the lock icon in your address bar to allow notifications for KeyCollect."
   },
   he: {
     title: "אישור התראות נדרש",
@@ -24,7 +24,7 @@ const MODAL_TEXTS: Record<string, { title: string; subtitle: string; desc: strin
     desc: "כדי להבטיח שתקבל התראות בזמן אמת עבור תזכורות משימות, מועדי תשלום שכירות ועדכוני אבני דרך, יש לאשר את בקשת הרשאת ההתראות מהמכשיר או הדפדפן שלך.",
     enableBtn: "אשר והפעל התראות",
     cancelBtn: "המשך ללא התראות",
-    deniedNote: "אם הדפדפן חסם התראות, לחץ על סמל המנעול בשורת הכתובת כדי לאשר התראות עבור Property Genius."
+    deniedNote: "אם הדפדפן חסם התראות, לחץ על סמל המנעול בשורת הכתובת כדי לאשר התראות עבור KeyCollect."
   },
   ru: {
     title: "Требуется разрешение на уведомления",
@@ -48,7 +48,7 @@ const MODAL_TEXTS: Record<string, { title: string; subtitle: string; desc: strin
     desc: "为确保您能及时收到任务提醒、租金支付和里程碑更新通知，您必须在设备或浏览器中确认允许通知权限。",
     enableBtn: "确认并开启通知",
     cancelBtn: "不开启继续",
-    deniedNote: "如果浏览器阻止了通知，请点击地址栏锁形图标允许 Property Genius 发送通知。"
+    deniedNote: "如果浏览器阻止了通知，请点击地址栏锁形图标允许 KeyCollect 发送通知。"
   },
   ar: {
     title: "مطلوب إذن الإشعارات",
@@ -56,7 +56,7 @@ const MODAL_TEXTS: Record<string, { title: string; subtitle: string; desc: strin
     desc: "لضمان استلامك لتنبيهات المهام المباشرة ومواعيد استحقاق الإيجارات وتحديثات مراحل المشروع، يرجى تأكيد منح إذن الإشعارات من متصفحك أو جهازك.",
     enableBtn: "تأكيد وتفعيل الإشعارات",
     cancelBtn: "المتابعة بدون تنبيهات",
-    deniedNote: "إذا قام متصفحك بحظر الإشعارات، يُرجى النقر على أيقونة القفل في شريط العنوان للسماح بالإشعارات لتطبيق Property Genius."
+    deniedNote: "إذا قام متصفحك بحظر الإشعارات، يُرجى النقر على أيقونة القفل في شريط العنوان للسماح بالإشعارات لتطبيق KeyCollect."
   }
 };
 

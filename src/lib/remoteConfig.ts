@@ -25,6 +25,8 @@ export const DEFAULT_EXPERIMENT_CONFIG: Record<string, string | boolean | number
   ad_free_first_week: true,
   // Firebase Remote Config flag: allow free users to use the app as PRO users for 7 days
   seven_days_trial: true,
+  // Firebase Remote Config number: configurable number of free trial days (defaults to 7)
+  free_trial_days: 7,
   // A/B Testing: Welcome CTA headline
   welcome_hero_headline: "Plan, Renovate & Rent - All in one place",
   // A/B Testing: Primary CTA button text
@@ -280,6 +282,26 @@ export function useSevenDaysTrial(): boolean {
  */
 export function getSevenDaysTrial(): boolean {
   return getExperimentBoolean('seven_days_trial', true);
+}
+
+/**
+ * React Hook for the Firebase Remote Config 'free_trial_days' numeric value.
+ * Respects 'seven_days_trial' boolean and falls back to 7 days when enabled.
+ */
+export function useFreeTrialDays(): number {
+  const trialEnabled = useSevenDaysTrial();
+  const remoteDays = useExperiment<number>('free_trial_days', 7);
+  if (!trialEnabled) return 0;
+  return Number.isFinite(remoteDays) && remoteDays > 0 ? Math.round(remoteDays) : 7;
+}
+
+/**
+ * Synchronous/fallback getter for the configured number of free trial days.
+ */
+export function getFreeTrialDays(): number {
+  if (!getSevenDaysTrial()) return 0;
+  const days = getExperimentNumber('free_trial_days', 7);
+  return Number.isFinite(days) && days > 0 ? Math.round(days) : 7;
 }
 
 /**

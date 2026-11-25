@@ -289,7 +289,7 @@ export function SmartDocsDrawer({
         </head>
         <body>
           <div class="header">
-            <h2>PropertyGenius • Smart Docs AI Report</h2>
+            <h2>KeyCollect • Smart Docs AI Report</h2>
             <p><strong>Document:</strong> ${activeFileName} | <strong>Date:</strong> ${new Date().toLocaleDateString()}</p>
           </div>
           <div>${report.replace(/#/g, '').replace(/\n/g, '<br/>')}</div>

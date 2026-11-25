@@ -45,8 +45,8 @@ try {
           console.warn('[firebase-messaging-sw.js] BroadcastChannel notice:', e);
         }
 
-        const notificationTitle = payload.notification?.title || payload.data?.title || 'PropertyGenius Notification';
-        const notificationBody = payload.notification?.body || payload.data?.body || 'You have a new update from PropertyGenius.';
+        const notificationTitle = payload.notification?.title || payload.data?.title || 'KeyCollect Notification';
+        const notificationBody = payload.notification?.body || payload.data?.body || 'You have a new update from KeyCollect.';
         
         // Determine voice sound for reminder
         const itemType = (payload.data?.itemType || payload.data?.type || '').toLowerCase();
@@ -62,8 +62,8 @@ try {
 
         const notificationOptions = {
           body: notificationBody,
-          icon: payload.notification?.icon || payload.data?.icon || '/favicon.svg',
-          badge: '/favicon.svg',
+          icon: payload.notification?.icon || payload.data?.icon || '/assets/aistudio/app-icon_91392580.png',
+          badge: '/assets/aistudio/app-icon_91392580.png',
           sound: voiceSoundUrl,
           silent: false,
           data: {
@@ -72,7 +72,7 @@ try {
             itemType: itemType || 'default'
           },
           actions: [
-            { action: 'open', title: 'Open PropertyGenius' }
+            { action: 'open', title: 'Open KeyCollect' }
           ]
         };
 

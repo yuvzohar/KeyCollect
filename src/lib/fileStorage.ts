@@ -1,5 +1,5 @@
 /**
- * PropertyGenius File Storage & Download Manager
+ * KeyCollect File Storage & Download Manager
  * Preserves original file byte size, name, encoding, and MIME types.
  * Multi-Tier storage: Memory Cache + LocalStorage + Browser IndexedDB.
  */

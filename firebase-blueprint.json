@@ -10,7 +10,10 @@
         "phone": { "type": "string" },
         "company": { "type": "string" },
         "image": { "type": "string" },
-        "toolUsage": { "type": "object", "description": "Persistent map of monthly/cycle tool usage and credits" }
+        "toolUsage": { "type": "object", "description": "Persistent map of monthly/cycle tool usage and credits" },
+        "referralSource": { "type": "string", "description": "How the user heard about KeyCollect during onboarding" },
+        "referralSourceOther": { "type": "string", "description": "Optional custom referral answer when Other is selected" },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether the user completed the sign-up onboarding wizard" }
       },
       "required": ["email"]
     },
@@ -216,6 +219,21 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "name", "ownerId"]
+    },
+    "ReferralSource": {
+      "title": "Referral Source",
+      "description": "Onboarding attribution response capturing how each user discovered KeyCollect",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string", "format": "email" },
+        "source": { "type": "string" },
+        "otherDetails": { "type": "string" },
+        "language": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["userId", "source", "createdAt"]
     }
   },
   "firestore": {
@@ -270,6 +288,10 @@
     "/analytics_events/{eventId}": {
       "schema": "AnalyticsEvent",
       "description": "Live event records for monitoring app CTAs, feature usage, and user actions"
+    },
+    "/referral_sources/{userId}": {
+      "schema": "ReferralSource",
+      "description": "User onboarding referral attribution records ('How did you hear about us?')"
     }
   }
 }

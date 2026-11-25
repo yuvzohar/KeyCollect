@@ -4,11 +4,11 @@
  * No mock data: fetches real emails via OAuth 2.0 with https://www.googleapis.com/auth/gmail.readonly.
  * 
  * Strict Multi-User Sandbox Architecture:
- * - Each logged-in PropertyGenius user has an isolated, sandboxed Gmail integration configuration.
+ * - Each logged-in KeyCollect user has an isolated, sandboxed Gmail integration configuration.
  * - Configurations and OAuth session tokens are strictly scoped by user ID (and user email).
  * - New users default to a completely DISCONNECTED state.
  * - Saved configurations are persisted in Firestore under /gmail_integrations/{userId} and user-scoped local storage.
- * - Connecting a Gmail account uses an isolated secondary OAuth context so the PropertyGenius session is never disrupted.
+ * - Connecting a Gmail account uses an isolated secondary OAuth context so the KeyCollect session is never disrupted.
  */
 
 import { 
@@ -230,7 +230,7 @@ const DEFAULT_CONFIG: GoogleMailMcpConfig = {
 
 /**
  * Isolated secondary Firebase Auth app instance for Gmail OAuth.
- * Ensures the primary PropertyGenius user's authentication session is never overwritten
+ * Ensures the primary KeyCollect user's authentication session is never overwritten
  * or affected when signing into or switching Google accounts for Gmail.
  */
 let secondaryAuthApp: any = null;
@@ -379,7 +379,7 @@ class GoogleMailMcpService {
   }
 
   /**
-   * Sets the active PropertyGenius user context.
+   * Sets the active KeyCollect user context.
    * Isolates Gmail integration config and sessions per user.
    */
   public async setUser(userId: string | null, userEmail?: string | null): Promise<void> {
@@ -1385,7 +1385,7 @@ export const googleMailMcpService = new GoogleMailMcpService();
 
 /**
  * Initiates Google OAuth consent using an isolated secondary Auth instance.
- * Preserves the active PropertyGenius user session so different accounts are sandboxed.
+ * Preserves the active KeyCollect user session so different accounts are sandboxed.
  */
 export async function connectGoogleMailAccount(): Promise<{ email: string; token: string }> {
   try {
@@ -1393,7 +1393,7 @@ export async function connectGoogleMailAccount(): Promise<{ email: string; token
     const activeEmail = googleMailMcpService.getCurrentUserEmail() || auth?.currentUser?.email || '';
 
     if (!activeUid) {
-      throw new Error('Please sign in to PropertyGenius before integrating Google Mail');
+      throw new Error('Please sign in to KeyCollect before integrating Google Mail');
     }
 
     const provider = new GoogleAuthProvider();

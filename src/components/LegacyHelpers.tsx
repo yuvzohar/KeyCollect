@@ -181,10 +181,10 @@ export function AIChatWidget(props: any) {
     {
       role: 'assistant',
       content: language === 'he'
-        ? 'שלום! אני עוזר ה-AI של PropertyGenius. במה אוכל לעזור לך היום עם הנכסים והדיירים שלך?'
+        ? 'שלום! אני עוזר ה-AI של KeyCollect. במה אוכל לעזור לך היום עם הנכסים והדיירים שלך?'
         : language === 'ar'
-        ? 'مرحباً! أنا مساعد الذكاء الاصطناعي لـ PropertyGenius. كيف يمكنني مساعدتك في إدارة عقاراتك اليوم؟'
-        : "Hello! I'm your PropertyGenius AI Assistant. How can I assist you with your properties and portfolio today?"
+        ? 'مرحباً! أنا مساعد الذكاء الاصطناعي لـ KeyCollect. كيف يمكنني مساعدتك في إدارة عقاراتك اليوم؟'
+        : "Hello! I'm your KeyCollect AI Assistant. How can I assist you with your properties and portfolio today?"
     }
   ]);
   const [input, setInput] = React.useState('');
@@ -423,7 +423,7 @@ export function AIChatWidget(props: any) {
                   <Sparkles size={20} />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-sm">PropertyGenius AI</h3>
+                  <h3 className="font-extrabold text-sm">KeyCollect AI</h3>
                   <div className="flex items-center gap-1.5 mt-0.5">
                     <span className="w-2 h-2 rounded-full bg-[#2ece72] animate-pulse" />
                     <span className="text-[10px] text-[#2ece72] font-bold uppercase tracking-wider">Online</span>

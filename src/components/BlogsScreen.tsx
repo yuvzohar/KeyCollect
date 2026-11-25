@@ -165,7 +165,7 @@ export function BlogsScreen({
                 </span>
               </div>
               <h1 className={`text-3xl lg:text-4xl font-black tracking-tight ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
-                {language === 'he' ? 'בלוגים ומאמרי נדל״ן מקצועיים' : language === 'ar' ? 'مقالات ومدونات Property Genius العقارية' : 'Property Genius Blogs'}
+                {language === 'he' ? 'בלוגים ומאמרי נדל״ן מקצועיים' : language === 'ar' ? 'مقالات ومدونات KeyCollect العقارية' : 'KeyCollect Blogs'}
               </h1>
               <p className="text-sm md:text-base text-[#869486] max-w-2xl">
                 {language === 'he' 

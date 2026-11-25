@@ -313,7 +313,7 @@ function DesignTipsScreen({ onNavigate, userProfile }: { onNavigate: (s: Screen,
       resetOn: string;
     }> = {
       he: {
-        title: "שדרג ל-PropertyGenius PRO",
+        title: "שדרג ל-KeyCollect PRO",
         badge: "10 קרדיטים לעיצוב בחודש",
         desc: "הגעת למכסה החודשית של 3 קרדיטים חינמיים. שדרג עכשיו ל-PRO ותיהנה מ-10 קרדיטים חודשיים לעיצוב והדמיה באמצעות AI, ללא פרסומות ועם גישה בלתי מוגבלת!",
         guestDesc: "הגעת למכסה החודשית של 2 קרדיטים כאורח במכשיר זה. הירשם ושדרג ל-PRO ותיהנה מ-10 קרדיטים חודשיים לעיצוב והדמיה באמצעות AI, שמירת הדמיות בענן, ללא פרסומות וגישה מלאה!",
@@ -327,7 +327,7 @@ function DesignTipsScreen({ onNavigate, userProfile }: { onNavigate: (s: Screen,
         resetOn: "מתאפס ב:"
       },
       en: {
-        title: "Upgrade to PropertyGenius PRO",
+        title: "Upgrade to KeyCollect PRO",
         badge: "10 AI Design Credits / Month",
         desc: "You have used all 3 free monthly design credits. Upgrade to PRO to enjoy 10 AI design credits every month, zero ads, and full access to all premium tools!",
         guestDesc: "You have used all 2 monthly guest design credits on this device. Sign up and upgrade to PRO to enjoy 10 AI design credits every month, save designs to your cloud account, zero ads, and full access!",
@@ -341,7 +341,7 @@ function DesignTipsScreen({ onNavigate, userProfile }: { onNavigate: (s: Screen,
         resetOn: "Resets on:"
       },
       ru: {
-        title: "Перейдите на PropertyGenius PRO",
+        title: "Перейдите на KeyCollect PRO",
         badge: "10 кредитов на дизайн в месяц",
         desc: "Вы использовали все 3 бесплатных кредита на этот месяц. Перейдите на PRO, чтобы получать 10 кредитов на дизайн с ИИ каждый месяц и доступ ко всем функциям!",
         guestDesc: "Вы использовали все 2 гостевых кредита на этом устройстве на этот месяц. Зарегистрируйтесь и перейдите на PRO, чтобы получать 10 кредитов на дизайн с ИИ каждый месяц!",
@@ -355,7 +355,7 @@ function DesignTipsScreen({ onNavigate, userProfile }: { onNavigate: (s: Screen,
         resetOn: "Сброс:"
       },
       fr: {
-        title: "Passer à PropertyGenius PRO",
+        title: "Passer à KeyCollect PRO",
         badge: "10 crédits de design / mois",
         desc: "Vous avez utilisé vos 3 crédits de design gratuits ce mois-ci. Passez à PRO pour profiter de 10 crédits de design IA chaque mois et de tous les outils !",
         guestDesc: "Vous avez utilisé vos 2 crédits invités sur cet appareil ce mois-ci. Inscrivez-vous et passez à PRO pour profiter de 10 crédits de design IA chaque mois !",
@@ -369,7 +369,7 @@ function DesignTipsScreen({ onNavigate, userProfile }: { onNavigate: (s: Screen,
         resetOn: "Réinitialisation le :"
       },
       zh: {
-        title: "升级至 PropertyGenius PRO",
+        title: "升级至 KeyCollect PRO",
         badge: "每月 10 次 AI 设计额度",
         desc: "您已用完本月3次免费AI设计额度。升级至PRO版即可每月畅享10次AI设计额度，并解锁全部高级房地产工具！",
         guestDesc: "您已用完此设备上本月2次访客设计额度。注册并升级至PRO版即可每月畅享10次AI设计额度及全部高级工具！",
@@ -383,7 +383,7 @@ function DesignTipsScreen({ onNavigate, userProfile }: { onNavigate: (s: Screen,
         resetOn: "重置日期："
       },
       ar: {
-        title: "الترقية إلى PropertyGenius PRO",
+        title: "الترقية إلى KeyCollect PRO",
         badge: "10 رصيد لتصميمات الذكاء الاصطناعي / شهرياً",
         desc: "لقد استهلكت رصيدك الشهري المجاني البالغ 3 تصميمات. قم بالترقية الآن إلى PRO للحصول على 10 أرصدة شهرياً وتصميم ديكورات وافتراضات فورية بدون إعلانات!",
         guestDesc: "لقد استهلكت الرصيد المخصص للزوار (2 رصيد) على هذا الجهاز. سجّل حسابك وقم بالترقية إلى PRO للاستمتاع بـ 10 أرصدة شهرياً وحفظ التصاميم في السحابة!",
@@ -942,7 +942,7 @@ function DesignTipsScreen({ onNavigate, userProfile }: { onNavigate: (s: Screen,
           
           const shareData = {
             title: 'My Property Design',
-            text: 'Check out this design I generated with PropertyGenius!',
+            text: 'Check out this design I generated with KeyCollect!',
             files: [file]
           };
 
@@ -964,7 +964,7 @@ function DesignTipsScreen({ onNavigate, userProfile }: { onNavigate: (s: Screen,
       if (navigator.share) {
         await navigator.share({
           title: 'My Property Design',
-          text: 'Check out this design I generated with PropertyGenius!',
+          text: 'Check out this design I generated with KeyCollect!',
           url: isDataUri ? undefined : url 
         });
       } else if (!isDataUri) {

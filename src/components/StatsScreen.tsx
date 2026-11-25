@@ -762,7 +762,7 @@ Total Expenses Analyzed: ${currencySymbol}${deviationByProperty.grandTotal.toLoc
 Property Count: ${properties.length}
 Most Expensive Category: ${deviationByCategory[0] ? `${deviationByCategory[0].label} (${currencySymbol}${deviationByCategory[0].total.toLocaleString()})` : 'N/A'}
 Report Generated on: ${new Date().toLocaleDateString()}
-Managed via Property Genius`;
+Managed via KeyCollect`;
 
     if (navigator.share) {
       navigator.share({
@@ -1186,7 +1186,7 @@ Total Monthly Rental Revenue: ${currencySymbol}${totalRev.toLocaleString()}
 Active Tenants count: ${filteredRevenueItems.length}
 Properties Monitored: ${properties.length}
 Report Generated on: ${new Date().toLocaleDateString()}
-Managed via Property Genius`;
+Managed via KeyCollect`;
 
     navigator.clipboard.writeText(textStats)
       .then(() => triggerLocalToast("Revenue summary copied to clipboard!"))

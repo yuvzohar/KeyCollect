@@ -163,7 +163,7 @@ export default function GuidesScreen({ onNavigate }: GuidesScreenProps) {
                 {isRTL ? 'מדריכי וידאו ושימוש במערכת' : 'Video Guides & Tutorials'}
               </h1>
               <p className={`text-xs font-semibold mt-0.5 ${isLight ? 'text-[#64748b]' : 'text-[#869486]'}`}>
-                {isRTL ? 'צפה בסרטוני הדרכה מקיפים ולמד כיצד להפיק את המירב מכל תכונה ב-Property Genius' : 'Watch step-by-step feature walk-throughs and learn how to maximize Property Genius'}
+                {isRTL ? 'צפה בסרטוני הדרכה מקיפים ולמד כיצד להפיק את המירב מכל תכונה ב-KeyCollect' : 'Watch step-by-step feature walk-throughs and learn how to maximize KeyCollect'}
               </p>
             </div>
           </div>

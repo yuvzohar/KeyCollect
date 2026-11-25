@@ -17,12 +17,12 @@ export function CrossPromotionCard({ className = '', variant = 'default' }: Cros
 
   const t = {
     appTitle: {
-      en: 'Get PropertyGenius for Android',
-      he: 'הורידו את PropertyGenius לאנדרואיד',
-      ru: 'PropertyGenius для Android',
-      fr: 'PropertyGenius pour Android',
-      zh: '下载 PropertyGenius Android 版'
-    }[language] || 'Get PropertyGenius for Android',
+      en: 'Get KeyCollect for Android',
+      he: 'הורידו את KeyCollect לאנדרואיד',
+      ru: 'KeyCollect для Android',
+      fr: 'KeyCollect pour Android',
+      zh: '下载 KeyCollect Android 版'
+    }[language] || 'Get KeyCollect for Android',
 
     appSubtitle: {
       en: 'Scan the QR code with your Android phone or click to install directly from Google Play.',
@@ -59,7 +59,7 @@ export function CrossPromotionCard({ className = '', variant = 'default' }: Cros
 
   return (
     <div
-      id="propertygenius-cross-promotion"
+      id="keycollect-cross-promotion"
       className={`rounded-3xl border transition-all overflow-hidden ${
         isLight
           ? 'bg-white border-[#d1dbd2] shadow-sm'
@@ -104,7 +104,7 @@ export function CrossPromotionCard({ className = '', variant = 'default' }: Cros
             >
               <img
                 src="/propertygenius_android_qr.png"
-                alt="PropertyGenius Android Play Store QR Code"
+                alt="KeyCollect Android Play Store QR Code"
                 className="w-32 h-32 sm:w-36 sm:h-36 object-contain rounded-xl"
                 referrerPolicy="no-referrer"
                 onError={(e) => {

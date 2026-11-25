@@ -265,7 +265,7 @@ export function NotificationsScreen({
       emailAlerts: 'Email alerts',
       emailAlertsDesc: 'Receive newsletters with release updates to your Email',
       microphone: 'Microphone & Voice-to-Text',
-      microphoneDesc: 'Permission to talk to PropertyGenius AI assistant using speech-to-text',
+      microphoneDesc: 'Permission to talk to KeyCollect AI assistant using speech-to-text',
       permissionGranted: 'Browser Permission Granted!',
       permissionDenied: 'Browser Permission Denied or Blocked',
       enabled: 'Enabled',
@@ -299,7 +299,7 @@ export function NotificationsScreen({
       emailAlerts: 'עדכונים באימייל',
       emailAlertsDesc: 'קבל ניוזלטרים ועדכוני גרסה ישירות לכתובת האימייל שלך',
       microphone: 'מיקרופון ודיבור לטקסט',
-      microphoneDesc: 'הרשאה לדיבור קולי עם עוזר ה-AI של PropertyGenius במקום הקלדה',
+      microphoneDesc: 'הרשאה לדיבור קולי עם עוזר ה-AI של KeyCollect במקום הקלדה',
       permissionGranted: 'הרשאת דפדפן אושרה בהצלחה!',
       permissionDenied: 'הרשאת דפדפן נדחתה או נחסמה',
       enabled: 'פעיל',
@@ -333,7 +333,7 @@ export function NotificationsScreen({
       emailAlerts: 'Email-оповещения',
       emailAlertsDesc: 'Получать новостную рассылку со свежими обновлениями на ваш Email',
       microphone: 'Микрофон и голосовой ввод',
-      microphoneDesc: 'Разрешение для общения с PropertyGenius AI голосом',
+      microphoneDesc: 'Разрешение для общения с KeyCollect AI голосом',
       permissionGranted: 'Разрешение браузера получено!',
       permissionDenied: 'Разрешение браузера отклонено или заблокировано',
       enabled: 'Включено',
@@ -356,7 +356,7 @@ export function NotificationsScreen({
       emailAlerts: 'Alertes e-mail',
       emailAlertsDesc: 'Recevoir des newsletters avec les mises à jour sur votre e-mail',
       microphone: 'Microphone et saisie vocale',
-      microphoneDesc: "Autorisation pour parler à l'assistant IA PropertyGenius",
+      microphoneDesc: "Autorisation pour parler à l'assistant IA KeyCollect",
       permissionGranted: 'Autorisation accordée par le navigateur !',
       permissionDenied: 'Autorisation refusée ou bloquée par le navigateur',
       enabled: 'Activé',
@@ -379,7 +379,7 @@ export function NotificationsScreen({
       emailAlerts: '邮件警报',
       emailAlertsDesc: '在您的电子邮件中接收包含版本更新的信息邮件',
       microphone: '麦克风与语音转文字',
-      microphoneDesc: '允许通过语音与 PropertyGenius AI 助手交流',
+      microphoneDesc: '允许通过语音与 KeyCollect AI 助手交流',
       permissionGranted: '已获得浏览器权限！',
       permissionDenied: '浏览器权限已被拒绝或阻止',
       enabled: '已启用',
@@ -402,7 +402,7 @@ export function NotificationsScreen({
       emailAlerts: 'تنبيهات البريد الإلكتروني',
       emailAlertsDesc: 'استلام النشرات البريدية وتحديثات الإصدارات على بريدك',
       microphone: 'الميكروفون وتحويل الصوت إلى نص',
-      microphoneDesc: 'السماح بالتحدث مع مساعد PropertyGenius الذكي بالصوت',
+      microphoneDesc: 'السماح بالتحدث مع مساعد KeyCollect الذكي بالصوت',
       permissionGranted: 'تم منح إذن المتصفح بنجاح!',
       permissionDenied: 'تم رفض أو حظر إذن المتصفح',
       enabled: 'مُفعّل',
@@ -583,7 +583,7 @@ export function NotificationsScreen({
 
         ctx.fillStyle = "#2ecc71";
         ctx.font = "bold 24px system-ui, -apple-system, sans-serif";
-        ctx.fillText("PropertyGenius", 65, 82);
+        ctx.fillText("KeyCollect", 65, 82);
 
         ctx.fillStyle = "#ffffff";
         ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
@@ -639,7 +639,7 @@ export function NotificationsScreen({
           ctx.fill();
           ctx.fillStyle = "#6d7574";
           ctx.font = "italic 13px system-ui, -apple-system, sans-serif";
-          ctx.fillText("No active properties registered yet. Create your first property in PropertyGenius.", 65, cy + 55);
+          ctx.fillText("No active properties registered yet. Create your first property in KeyCollect.", 65, cy + 55);
         } else {
           properties.slice(0, 3).forEach((prop, idx) => {
             ctx.fillStyle = "#F1EDE4";
@@ -678,7 +678,7 @@ export function NotificationsScreen({
 
         ctx.fillStyle = "#869486";
         ctx.font = "bold 9px system-ui, -apple-system, sans-serif";
-        ctx.fillText("CONFIDENTIAL PROPERTYGENIUS ASSET MANAGEMENT REPORT • DELIVERED VIA SECURE TLS", 40, 915);
+        ctx.fillText("CONFIDENTIAL KEYCOLLECT ASSET MANAGEMENT REPORT • DELIVERED VIA SECURE TLS", 40, 915);
       }
 
       const imageBase64 = canvas.toDataURL("image/png").split(",")[1];
@@ -917,7 +917,7 @@ export function NotificationsScreen({
                 <div>
                   <h2 className="text-xl font-black text-white tracking-tight">{t.permissions}</h2>
                   <p className="text-xs text-[#869486] mt-1 leading-relaxed">
-                    Allow Property Genius system features to operate safely
+                    Allow KeyCollect system features to operate safely
                   </p>
                 </div>
 
@@ -961,7 +961,7 @@ export function NotificationsScreen({
                           text={
                             isRTL
                               ? 'מאפשר הצגת מיקום הנכסים שלך על גבי המפה האינטראקטיבית וחישוב נתונים שכונתיים מקומיים.'
-                              : 'Allows PropertyGenius to display accurate property coordinates on the interactive dashboard map and pinpoint neighborhood data.'
+                              : 'Allows KeyCollect to display accurate property coordinates on the interactive dashboard map and pinpoint neighborhood data.'
                           }
                         />
                       </div>
@@ -990,7 +990,7 @@ export function NotificationsScreen({
                           text={
                             isRTL
                               ? 'מאפשר שליחת עדכונים קריטיים, תזכורות שכר דירה ודוחות ביצועים תקופתיים בפורמט PDF ישירות למייל שלך.'
-                              : 'Authorizes PropertyGenius to deliver critical payment reminders, scheduled PDF performance reports, and portfolio updates directly to your mailbox.'
+                              : 'Authorizes KeyCollect to deliver critical payment reminders, scheduled PDF performance reports, and portfolio updates directly to your mailbox.'
                           }
                         />
                       </div>
@@ -1018,8 +1018,8 @@ export function NotificationsScreen({
                           isRTL={isRTL}
                           text={
                             isRTL
-                              ? 'מאפשר שיחה קולית ודיבור ישיר עם עוזר ה-AI של PropertyGenius להזנת משימות, שאילת שאלות וניתוח נכסים.'
-                              : 'Allows interactive voice commands and speech-to-text directly in the PropertyGenius AI assistant.'
+                              ? 'מאפשר שיחה קולית ודיבור ישיר עם עוזר ה-AI של KeyCollect להזנת משימות, שאילת שאלות וניתוח נכסים.'
+                              : 'Allows interactive voice commands and speech-to-text directly in the KeyCollect AI assistant.'
                           }
                         />
                       </div>
@@ -1276,7 +1276,7 @@ export function NotificationsScreen({
                     text={
                       isRTL
                         ? 'מאפשר הצגת מיקום הנכסים שלך על גבי המפה האינטראקטיבית וחישוב נתונים שכונתיים מקומיים.'
-                        : 'Allows PropertyGenius to display accurate property coordinates on the interactive dashboard map and pinpoint neighborhood data.'
+                        : 'Allows KeyCollect to display accurate property coordinates on the interactive dashboard map and pinpoint neighborhood data.'
                     }
                   />
                 </div>
@@ -1306,7 +1306,7 @@ export function NotificationsScreen({
                     text={
                       isRTL
                         ? 'מאפשר שליחת עדכונים קריטיים, תזכורות שכר דירה ודוחות ביצועים תקופתיים בפורמט PDF ישירות למייל שלך.'
-                        : 'Authorizes PropertyGenius to deliver critical payment reminders, scheduled PDF performance reports, and portfolio updates directly to your mailbox.'
+                        : 'Authorizes KeyCollect to deliver critical payment reminders, scheduled PDF performance reports, and portfolio updates directly to your mailbox.'
                     }
                   />
                 </div>
@@ -1335,8 +1335,8 @@ export function NotificationsScreen({
                     isRTL={isRTL}
                     text={
                       isRTL
-                        ? 'מאפשר שיחה קולית ודיבור ישיר עם עוזר ה-AI של PropertyGenius להזנת משימות, שאילת שאלות וניתוח נכסים.'
-                        : 'Allows interactive voice commands and speech-to-text directly in the PropertyGenius AI assistant.'
+                        ? 'מאפשר שיחה קולית ודיבור ישיר עם עוזר ה-AI של KeyCollect להזנת משימות, שאילת שאלות וניתוח נכסים.'
+                        : 'Allows interactive voice commands and speech-to-text directly in the KeyCollect AI assistant.'
                     }
                   />
                 </div>

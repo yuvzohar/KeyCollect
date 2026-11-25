@@ -1,4 +1,4 @@
-# PropertyGenius robots.txt
+# KeyCollect robots.txt
 # Comprehensive web crawler, search engine & AI bot permissions
 
 User-agent: *
@@ -65,4 +65,4 @@ User-agent: YouBot
 Allow: /
 
 # Sitemap Location
-Sitemap: https://propertygenius.app/sitemap.xml
+Sitemap: https://keycollect.app/sitemap.xml

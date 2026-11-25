@@ -395,7 +395,7 @@ export function GeneralScreen({
 
               {/* Little Footer */}
               <div className="text-center pt-8 border-t border-[#3d4a3e]/10">
-                <span className={`text-[10px] font-black ${isLight ? 'text-[#829283]' : 'text-[#869486]'} uppercase tracking-[0.2em]`}>PROPERTY GENIUS © 2026</span>
+                <span className={`text-[10px] font-black ${isLight ? 'text-[#829283]' : 'text-[#869486]'} uppercase tracking-[0.2em]`}>KEYCOLLECT © 2026</span>
               </div>
             </section>
           </div>
@@ -483,9 +483,9 @@ export function GeneralScreen({
                   {activeModal === 'terms' && (
                     <div className={`${isLight ? 'text-[#2d3a2e]' : 'text-[#869486]'} text-xs leading-relaxed space-y-4 font-mono pr-2`}>
                       <p className={`font-sans font-bold ${isLight ? 'text-[#0f1811]' : 'text-white'} text-sm mb-2`}>Terms and Conditions of Service</p>
-                      <p>Welcome to Property Genius. By utilizing our Suite, you consent to these terms.</p>
+                      <p>Welcome to KeyCollect. By utilizing our Suite, you consent to these terms.</p>
                       <p>1. Usage boundaries: You may not reverse engineer, distribute, or operate this Management software for malicious or fraudulent acts.</p>
-                      <p>2. Data: You retain ultimate ownership of your listings data but grant Property Genius permissions to cache and sync.</p>
+                      <p>2. Data: You retain ultimate ownership of your listings data but grant KeyCollect permissions to cache and sync.</p>
                       <p>3. Service uptime: We offer the suite as-is with no guarantees of server availability or zero sync latency.</p>
                     </div>
                   )}
@@ -934,10 +934,10 @@ export function GeneralScreen({
               {activeModal === 'terms' && (
                 <div className={`${isLight ? 'bg-[#f4f7f4] border-[#d1dbd2] text-[#2d3a2e]' : 'bg-[#111812] border-[#2ece72]/30 text-[#dce5da]'} rounded-xl p-5 border text-sm leading-relaxed space-y-4 max-h-[50vh] overflow-y-auto no-scrollbar font-sans text-left`}>
                   <p className={`font-bold ${isLight ? 'text-[#0f1811] border-[#d1dbd2]' : 'text-white border-[#3d4a3e]/10'} text-base border-b pb-2`}>1. Acceptance of Terms</p>
-                  <p>Welcome to Property Genius, your personal property and tasks manager. By accessing our interface and storing real-estate properties, milestones, tenants, expenses, and reminders, you are agreeing to these high-fidelity Terms of Service and legal certifications.</p>
+                  <p>Welcome to KeyCollect, your personal property and tasks manager. By accessing our interface and storing real-estate properties, milestones, tenants, expenses, and reminders, you are agreeing to these high-fidelity Terms of Service and legal certifications.</p>
                   
                   <p className={`font-bold ${isLight ? 'text-[#0f1811] border-[#d1dbd2]' : 'text-white border-[#3d4a3e]/10'} text-base border-b pt-2 pb-2`}>2. Description of Applet Service</p>
-                  <p>Property Genius is a digital sandboxed container application facilitating private asset analysis, milestone configurations, and scheduling notices. All user data, including property details, cash flow sheets, and contact properties, is saved strictly locally and synchronized inside a Firebase encrypted database where applicable.</p>
+                  <p>KeyCollect is a digital sandboxed container application facilitating private asset analysis, milestone configurations, and scheduling notices. All user data, including property details, cash flow sheets, and contact properties, is saved strictly locally and synchronized inside a Firebase encrypted database where applicable.</p>
                   
                   <p className={`font-bold ${isLight ? 'text-[#0f1811] border-[#d1dbd2]' : 'text-white border-[#3d4a3e]/10'} text-base border-b pt-2 pb-2`}>3. User Commitments and Data Rules</p>
                   <p>Guests and property managers are authorized to introduce custom real-life assets. Users hold exclusive accountability for maintaining backup configurations, configuring reminder notifications, and ensuring accurate legal representations under their domestic property law.</p>
@@ -946,7 +946,7 @@ export function GeneralScreen({
                   <p>THE SERVICE AND GRAPHICAL PORTFOLIO PARAMETERS ARE DELIVERED "AS-IS", WITHOUT REASSURANCES OF SECURE NETWORK SPEED OR CONTINUOUS PERSISTENCE. WE DO NOT WARRANT UNINTERRUPTED CONTAINER AVAILABILITY AND SHALL OMIT DIRECT OR INDIRECT LIABILITY ASSOCIATED WITH LOGISTIC STORAGE FAILURES.</p>
                   
                   <p className={`font-bold ${isLight ? 'text-[#0f1811] border-[#d1dbd2]' : 'text-white border-[#3d4a3e]/10'} text-base border-b pt-2 pb-2`}>5. Map & Geospatial Services</p>
-                  <p>Property Genius integrates map visualization, location geocoding, and 360° street panoramic imagery powered by Google Maps Platform. Use of these geospatial capabilities within the application is subject to the Google Maps Platform Terms of Service (https://cloud.google.com/maps-platform/terms) and the Google Privacy Policy (https://policies.google.com/privacy).</p>
+                  <p>KeyCollect integrates map visualization, location geocoding, and 360° street panoramic imagery powered by Google Maps Platform. Use of these geospatial capabilities within the application is subject to the Google Maps Platform Terms of Service (https://cloud.google.com/maps-platform/terms) and the Google Privacy Policy (https://policies.google.com/privacy).</p>
                 </div>
               )}
 
@@ -954,7 +954,7 @@ export function GeneralScreen({
               {activeModal === 'privacy' && (
                 <div className={`${isLight ? 'bg-[#f4f7f4] border-[#d1dbd2] text-[#2d3a2e]' : 'bg-[#111812] border-[#2ece72]/30 text-[#dce5da]'} rounded-xl p-5 border text-sm leading-relaxed space-y-4 max-h-[50vh] overflow-y-auto no-scrollbar font-sans text-left`}>
                   <p className={`font-bold ${isLight ? 'text-[#0f1811] border-[#d1dbd2]' : 'text-white border-[#3d4a3e]/10'} text-base border-b pb-2`}>1. Secure Framework Priority</p>
-                  <p>At Property Genius, your privacy is our primary, uncompromising value. Our full-stack design models never leak information, monetize rental transactions, or communicate contact listings to arbitrary downstream trackers.</p>
+                  <p>At KeyCollect, your privacy is our primary, uncompromising value. Our full-stack design models never leak information, monetize rental transactions, or communicate contact listings to arbitrary downstream trackers.</p>
                   
                   <p className={`font-bold ${isLight ? 'text-[#0f1811] border-[#d1dbd2]' : 'text-white border-[#3d4a3e]/10'} text-base border-b pt-2 pb-2`}>2. Local Storage and Database Logic</p>
                   <p>All inputs regarding property address positions, milestone details, landlord profile configurations, and tenant schedules are isolated inside the Client's sandboxed local storage. If secure Google/Firebase identity authentication is active, records are synchronized into isolated, authenticated Firebase database channels.</p>

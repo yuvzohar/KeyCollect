@@ -22,7 +22,7 @@ const MODAL_STRINGS: Record<string, {
   en: {
     badge: 'PRO FEATURE',
     title: 'CSV Property Import is a PRO Feature',
-    description: 'You have used your complimentary CSV import. Upgrade to PropertyGenius PRO to unlock unlimited automated CSV bulk imports, unlimited properties, and premium financial tools.',
+    description: 'You have used your complimentary CSV import. Upgrade to KeyCollect PRO to unlock unlimited automated CSV bulk imports, unlimited properties, and premium financial tools.',
     features: [
       'Unlimited property assets & portfolio scaling',
       'One-click spreadsheet & CSV bulk import',
@@ -35,7 +35,7 @@ const MODAL_STRINGS: Record<string, {
   he: {
     badge: 'תכונת PRO',
     title: 'ייבוא נכסים מקובץ CSV הינו תכונת PRO',
-    description: 'ניצלת את ייבוא ה-CSV החינמי. שדרגו ל-PropertyGenius PRO כדי לפתוח ייבוא נכסים ללא הגבלה מקובצי CSV, ניהול פורטפוליו בלתי מוגבל וכלים פיננסיים מתקדמים.',
+    description: 'ניצלת את ייבוא ה-CSV החינמי. שדרגו ל-KeyCollect PRO כדי לפתוח ייבוא נכסים ללא הגבלה מקובצי CSV, ניהול פורטפוליו בלתי מוגבל וכלים פיננסיים מתקדמים.',
     features: [
       'ניהול נכסים ויחידות דיור ללא הגבלה',
       'ייבוא מהיר של נכסים מקובצי אקסל ו-CSV',
@@ -48,7 +48,7 @@ const MODAL_STRINGS: Record<string, {
   ru: {
     badge: 'ФУНКЦИЯ PRO',
     title: 'Импорт объектов из CSV — функция PRO',
-    description: 'Вы использовали бесплатный пробный импорт CSV. Перейдите на тариф PropertyGenius PRO для неограниченного импорта CSV, неограниченного числа объектов и аналитики.',
+    description: 'Вы использовали бесплатный пробный импорт CSV. Перейдите на тариф KeyCollect PRO для неограниченного импорта CSV, неограниченного числа объектов и аналитики.',
     features: [
       'Неограниченное количество объектов недвижимости',
       'Импорт данных из файлов Excel и CSV в один клик',
@@ -61,7 +61,7 @@ const MODAL_STRINGS: Record<string, {
   fr: {
     badge: 'FONCTIONNALITÉ PRO',
     title: 'L\'importation par CSV est une fonction PRO',
-    description: 'Vous avez utilisé votre importation CSV gratuite. Passez à PropertyGenius PRO pour débloquer les imports illimités par CSV, un portefeuille illimité et des outils avancés.',
+    description: 'Vous avez utilisé votre importation CSV gratuite. Passez à KeyCollect PRO pour débloquer les imports illimités par CSV, un portefeuille illimité et des outils avancés.',
     features: [
       'Gestion illimitée de biens immobiliers et unités',
       'Importation en un clic depuis vos tableurs CSV',
@@ -74,7 +74,7 @@ const MODAL_STRINGS: Record<string, {
   zh: {
     badge: 'PRO 专业版功能',
     title: 'CSV 房产导入为 PRO 专业版特权',
-    description: '您已使用 1 次免费试用 CSV 导入。升级至 PropertyGenius PRO 专业版即可解锁无限制 CSV 批量导入、无限制房产管理以及高级财务盈亏报表。',
+    description: '您已使用 1 次免费试用 CSV 导入。升级至 KeyCollect PRO 专业版即可解锁无限制 CSV 批量导入、无限制房产管理以及高级财务盈亏报表。',
     features: [
       '无限制房产与资产全生命周期管理',
       '支持从 CSV 表格一键批量导入房产',
@@ -87,7 +87,7 @@ const MODAL_STRINGS: Record<string, {
   ar: {
     badge: 'ميزة PRO',
     title: 'استيراد العقارات من CSV هي ميزة PRO',
-    description: 'لقد استنفدت عملية استيراد CSV المجانية. قم بالترقية إلى PropertyGenius PRO لفتح استيراد غير محدود لملفات CSV، وإدارة غير محدودة للعقارات، وأدوات مالية احترافية.',
+    description: 'لقد استنفدت عملية استيراد CSV المجانية. قم بالترقية إلى KeyCollect PRO لفتح استيراد غير محدود لملفات CSV، وإدارة غير محدودة للعقارات، وأدوات مالية احترافية.',
     features: [
       'إدارة أصول عقارية ومحفظة استثمارية بدون حدود',
       'استيراد فوري بضغطة زر لملفات الجداول و CSV',

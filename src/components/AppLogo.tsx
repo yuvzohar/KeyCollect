@@ -1,92 +1,82 @@
 import React from 'react';
+import { useLanguage } from '../lib/LanguageContext';
 
+export const KEYCOLLECT_ICON_SRC = '/assets/aistudio/app-icon_91392580.png';
+export const KEYCOLLECT_LOGO_DARK_SRC = '/assets/aistudio/keycollect-logo-dark_fc6a8191.png';
+export const KEYCOLLECT_LOGO_LIGHT_SRC = '/keycollect-logo-light.png';
+
+/**
+ * KeyCollect Logo Mark (3 overlapping houses icon).
+ * Renders the attached KeyCollect app icon mark cleanly across both dark and light themes.
+ */
 export function AppLogo({
   size = 140,
-  showBg = true,
-  className = "",
-  isCircle = false
+  showBg = false,
+  className = '',
+  isCircle = false,
 }: {
   size?: number;
   showBg?: boolean;
   className?: string;
   isCircle?: boolean;
 }) {
-  const bgFill = "#2ecc71";
+  return (
+    <div
+      style={{ width: size, height: size }}
+      className={`inline-flex items-center justify-center shrink-0 select-none ${
+        isCircle ? 'rounded-full' : 'rounded-2xl'
+      } ${showBg ? 'bg-white/95 p-1.5 shadow-sm' : ''} ${className}`}
+    >
+      <img
+        src={KEYCOLLECT_ICON_SRC}
+        alt="KeyCollect"
+        width={size}
+        height={size}
+        className={`w-full h-full object-contain ${isCircle ? 'rounded-full' : ''}`}
+        draggable={false}
+      />
+    </div>
+  );
+}
+
+/**
+ * Theme-aware KeyCollect full horizontal logo (houses mark + KeyCollect wordmark).
+ * Uses the attached dark-mode PNG in dark mode and the matching navy-text light-mode PNG in light mode.
+ * Frames the exact visible graphic bounds (1199x204 at offset 0,142 inside 1486x480) for crisp alignment.
+ */
+export function AppWordmark({
+  height = 36,
+  forceTheme,
+  className = '',
+}: {
+  height?: number;
+  forceTheme?: 'dark' | 'light';
+  className?: string;
+}) {
+  const { theme } = useLanguage();
+  const activeTheme = forceTheme ?? theme;
+  const src = activeTheme === 'light' ? KEYCOLLECT_LOGO_LIGHT_SRC : KEYCOLLECT_LOGO_DARK_SRC;
+  const width = Math.round(height * (1199 / 204));
 
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 512 512"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
+    <span
+      dir="ltr"
+      style={{ width, height }}
+      className={`relative inline-block overflow-hidden select-none shrink-0 align-middle ${className}`}
+      aria-label="KeyCollect"
     >
-      {showBg && (
-        <rect width="512" height="512" rx={isCircle ? "256" : "104"} fill={bgFill} />
-      )}
-
-      {/* Centered group scaled down by 15% to create 15% more space/margins around the white logo */}
-      <g transform="translate(256, 256) scale(0.85) translate(-256, -256)">
-        {/* Chimney */}
-        <rect x="335" y="120" width="40" height="90" fill="white" />
-
-        {/* House Base Body & Roof (All in White to form the silhouette) */}
-        <path
-          d="M256 94L96 238V394C96 406.15 105.85 416 118 416H394C406.15 416 416 406.15 416 394V238L256 94Z"
-          fill="white"
-        />
-
-        {/* Dollar sign circle over chimney */}
-        <circle cx="355" cy="78" r="29" fill="white" />
-        <text
-          x="355"
-          y="88"
-          fill={bgFill}
-          fontSize="34"
-          fontWeight="bold"
-          textAnchor="middle"
-          fontFamily="sans-serif"
-        >
-          $
-        </text>
-
-        {/* Clock cut-out (Green on White house background) */}
-        <circle cx="188" cy="236" r="34" fill={bgFill} />
-
-        {/* Clock hands */}
-        <path
-          d="M188 214V236H204"
-          stroke="white"
-          strokeWidth="6"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {/* Upward Zigzag Arrow cutout (Green) */}
-        <path
-          d="M182 320 L220 285 L254 292 L290 252 L320 236"
-          stroke={bgFill}
-          strokeWidth="10"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {/* Arrow Head */}
-        <path
-          d="M302 234 L322 235 L321 254"
-          stroke={bgFill}
-          strokeWidth="10"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-
-        {/* Bar Chart Cutouts (Green) */}
-        <rect x="180" y="344" width="22" height="36" rx="5" fill={bgFill} />
-        <rect x="214" y="320" width="22" height="60" rx="5" fill={bgFill} />
-        <rect x="248" y="296" width="22" height="84" rx="5" fill={bgFill} />
-        <rect x="282" y="272" width="22" height="108" rx="5" fill={bgFill} />
-      </g>
-    </svg>
+      <img
+        src={src}
+        alt="KeyCollect"
+        draggable={false}
+        className="absolute max-w-none pointer-events-none"
+        style={{
+          width: `${(1486 / 1199) * 100}%`,
+          height: `${(480 / 204) * 100}%`,
+          left: '0%',
+          top: `${-(142 / 204) * 100}%`,
+        }}
+      />
+    </span>
   );
 }

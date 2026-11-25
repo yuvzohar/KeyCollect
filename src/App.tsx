@@ -343,7 +343,7 @@ import {
   PropertyMarker,
   MapSetupSplash
 } from './components/PropertyMapMarkers';
-import { AppLogo } from './components/AppLogo';
+import { AppLogo, AppWordmark } from './components/AppLogo';
 import { SplashScreen } from './components/SplashScreen';
 import { AboutScreen } from './components/AboutScreen';
 import { LanguageSettingsScreen } from './components/LanguageSettingsScreen';
@@ -459,7 +459,7 @@ function AppWrapper() {
     email: '',
     phone: '',
     company: '',
-    image: getDefaultAvatarIcon('Property Genius')
+    image: getDefaultAvatarIcon('KeyCollect')
   });
 
   // Drag & drop state for properties
@@ -592,6 +592,13 @@ function AppWrapper() {
   const [screenHistory, setScreenHistory] = useState<Screen[]>(['splash']);
   const [showInterstitial, setShowInterstitial] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [isSignUpOnboardingActive, setIsSignUpOnboardingActive] = useState(false);
+  const isSignUpOnboardingActiveRef = useRef(false);
+  const onboardingPropertyRef = useRef<Property | null>(null);
+  const setSignUpOnboardingActive = (active: boolean) => {
+    isSignUpOnboardingActiveRef.current = active;
+    setIsSignUpOnboardingActive(active);
+  };
   const [isVideoTutorialOpen, setIsVideoTutorialOpen] = useState(false);
   const [viewStatsRevenueDetails, setViewStatsRevenueDetails] = useState(false);
   const [scrollStatsToBottom, setScrollStatsToBottom] = useState(false);
@@ -731,7 +738,7 @@ function AppWrapper() {
         title: language === 'he' ? 'הרשמה נדרשת לשדרוג מנוי' : 'Sign Up / Log In Required',
         message: language === 'he'
           ? 'אתה מחובר במצב אורח. כדי לשדרג לתוכנית PRO ולהישאר עם מנוי פעיל בחשבונך, יש להירשם או להתחבר.'
-          : 'You are currently using PropertyGenius in Guest Mode. Upgrading to PropertyGenius PRO requires an account. Please sign up or log in to upgrade your subscription.'
+          : 'You are currently using KeyCollect in Guest Mode. Upgrading to KeyCollect PRO requires an account. Please sign up or log in to upgrade your subscription.'
       });
     } else {
       setGuestModal({
@@ -739,7 +746,7 @@ function AppWrapper() {
         title: language === 'he' ? 'הרשמה נדרשת לשמירת נכס' : 'Sign Up / Log In Required',
         message: language === 'he'
           ? 'אתה מחובר במצב אורח. כדי ליצור ולשמור נכסים בתיק הענן שלך, יש להירשם או להתחבר למערכת.'
-          : 'You are currently using PropertyGenius in Guest Mode. Creating and saving properties requires an account. Please sign up or log in to save properties to your cloud portfolio.'
+          : 'You are currently using KeyCollect in Guest Mode. Creating and saving properties requires an account. Please sign up or log in to save properties to your cloud portfolio.'
       });
     }
   };
@@ -768,7 +775,7 @@ function AppWrapper() {
         title: language === 'he' ? `הגעת למכסה החודשית של מנוי ${isPro ? 'PRO' : 'FREE'}` : `Reached ${isPro ? 'PRO' : 'FREE'} Monthly Limit`,
         message: language === 'he' 
           ? `הגעת למכסה של ${limit} שימושים בחודש זה עבור כלי ה-${toolName}. ${isPro ? 'להרחבת המכסה או לכל שאלה, ניתן לפנות לתמיכה.' : 'שדרג לתוכנית PRO עכשיו כדי ליהנות מ-15 שימושים בחודש ועוד המון כלים מתקדמים!'}`
-          : `You have reached the maximum allowed ${limit} monthly runs for ${toolName} on our ${isPro ? 'PRO' : 'FREE'} plan. ${isPro ? 'Contact premium customer support or update your billing cycle to request higher quotas.' : 'Upgrade to PropertyGenius PRO now to dynamically expand your limits to 15 usages/month, and completely remove all ads!'}`,
+          : `You have reached the maximum allowed ${limit} monthly runs for ${toolName} on our ${isPro ? 'PRO' : 'FREE'} plan. ${isPro ? 'Contact premium customer support or update your billing cycle to request higher quotas.' : 'Upgrade to KeyCollect PRO now to dynamically expand your limits to 15 usages/month, and completely remove all ads!'}`,
       });
       return false;
     }
@@ -788,6 +795,9 @@ function AppWrapper() {
       hasEvaluatedTourTriggerRef.current = false;
       return;
     }
+
+    // Do not run the legacy guided tour while the new Sign-Up onboarding wizard is active
+    if (isSignUpOnboardingActive || isSignUpOnboardingActiveRef.current) return;
 
     // Only evaluate once when user lands on home/dashboard after authentication
     if (hasEvaluatedTourTriggerRef.current) return;
@@ -850,7 +860,7 @@ function AppWrapper() {
         }
       }
     }
-  }, [isAuthenticated, nav.currentScreen, isGuestUser, userProfile?.email]);
+  }, [isAuthenticated, nav.currentScreen, isGuestUser, userProfile?.email, isSignUpOnboardingActive]);
 
   // Initialize Ad Service
   useEffect(() => {
@@ -1020,6 +1030,21 @@ function AppWrapper() {
                 }
               } catch {}
 
+              // Merge any property freshly created during the Sign-Up onboarding wizard so cloud sync never drops it
+              const pendingOnboardingProp = onboardingPropertyRef.current;
+              if (
+                pendingOnboardingProp &&
+                (!pendingOnboardingProp.ownerId || pendingOnboardingProp.ownerId === user.uid || pendingOnboardingProp.ownerId === 'local')
+              ) {
+                const alreadyInSorted = sortedProps.some(p => p.id === pendingOnboardingProp.id);
+                if (!alreadyInSorted) {
+                  sortedProps = [
+                    { ...pendingOnboardingProp, ownerId: user.uid },
+                    ...sortedProps.filter(p => !isDemoPropertyItem(p)),
+                  ];
+                }
+              }
+
               const isGuest = user.uid === 'guest-demo-user-123' || user.isAnonymous || !user.email;
               const resolvedProps = resolvePropertiesWithDemo(sortedProps, user.uid, isGuest, getShowOnboardingDemoProperty());
               if (!isGuest && resolvedProps.length > sortedProps.length) {
@@ -1114,7 +1139,7 @@ function AppWrapper() {
           email: '',
           phone: '',
           company: '',
-          image: getDefaultAvatarIcon('Property Genius'),
+          image: getDefaultAvatarIcon('KeyCollect'),
           subscriptionTier: 'free',
           subscriptionRenewalDate: '',
           subscriptionCancelled: false,
@@ -1137,10 +1162,10 @@ function AppWrapper() {
 
   // Immediate automatic routing to dashboard as soon as user is authenticated
   useEffect(() => {
-    if (!authLoading && isAuthenticated && nav.currentScreen === 'auth') {
+    if (!authLoading && isAuthenticated && nav.currentScreen === 'auth' && !isSignUpOnboardingActive && !isSignUpOnboardingActiveRef.current) {
       navigate('dashboard', 'push');
     }
-  }, [authLoading, isAuthenticated, nav.currentScreen]);
+  }, [authLoading, isAuthenticated, nav.currentScreen, isSignUpOnboardingActive]);
 
   // Deep-Link Parameter Routing with Authentication Security Check
   useEffect(() => {
@@ -1219,7 +1244,7 @@ function AppWrapper() {
           email: '',
           phone: '',
           company: '',
-          image: getDefaultAvatarIcon('Property Genius')
+          image: getDefaultAvatarIcon('KeyCollect')
         });
       }
       prevIsAuthenticatedRef.current = isAuthenticated;
@@ -1554,7 +1579,7 @@ function AppWrapper() {
                 timezone: userTz,
                 createdAt: auth.currentUser?.metadata?.creationTime || new Date().toISOString(),
                 lastLoginAt: auth.currentUser?.metadata?.lastSignInTime || new Date().toISOString(),
-                source: 'PropertyGenius Web',
+                source: 'KeyCollect Web',
               }).then(hsRes => {
                 if (hsRes?.contactId) {
                   saveUserProfile(userId, { hubspotSynced: true, hubspotCustomerId: hsRes.contactId });
@@ -1623,7 +1648,7 @@ function AppWrapper() {
               timezone: userTz,
               createdAt: auth.currentUser?.metadata?.creationTime || new Date().toISOString(),
               lastLoginAt: auth.currentUser?.metadata?.lastSignInTime || new Date().toISOString(),
-              source: 'PropertyGenius Signup'
+              source: 'KeyCollect Signup'
             }).then(hsRes => {
               if (hsRes?.contactId) {
                 saveUserProfile(userId, { hubspotSynced: true, hubspotCustomerId: hsRes.contactId });
@@ -2246,7 +2271,7 @@ function AppWrapper() {
         title: language === 'he' ? 'דרוש שדרוג לתוכנית PRO לקשרים נוספים' : 'Upgrade to PRO Required',
         message: language === 'he'
           ? 'חשבונות במסלול החינמי מוגבלים ל-5 אנשי קשר לכל היותר בפנקס הכתובות. שדרג לפרימיום עכשיו לניהול אנשי קשר וספקים ללא הגבלה!'
-          : 'Free plan accounts are limited to a maximum of 5 contacts in your directory. Upgrade to PropertyGenius PRO now to save unlimited contacts & service suppliers, remove all ads, and access our elite tools!',
+          : 'Free plan accounts are limited to a maximum of 5 contacts in your directory. Upgrade to KeyCollect PRO now to save unlimited contacts & service suppliers, remove all ads, and access our elite tools!',
       });
       return;
     }
@@ -2478,6 +2503,98 @@ function AppWrapper() {
           }
         });
     }
+  };
+
+  const handleBeginOnboardingAuth = () => {
+    setSignUpOnboardingActive(true);
+    hasEvaluatedTourTriggerRef.current = true;
+    setIsOnboardingOpen(false);
+  };
+
+  const handleSaveOnboardingProperty = async (prop: Property, explicitUserId?: string) => {
+    const uid = explicitUserId || auth?.currentUser?.uid;
+    const normalizedProp: Property = {
+      ...prop,
+      ownerId: uid || prop.ownerId || userProfile?.email || 'local',
+      isUserCreated: true,
+      isGenuine: true,
+      floorPlan: prop.floorPlan !== undefined ? prop.floorPlan : null,
+      bills: (prop.bills || []).map(b => ({
+        ...b,
+        amount: typeof b.amount === 'number' && !isNaN(b.amount) ? b.amount : (parseFloat(String(b.amount || '0')) || 0)
+      })),
+      milestones: prop.milestones || [],
+      tasks: prop.tasks || [],
+      contacts: prop.contacts || [],
+      planningCompleted: prop.planningCompleted !== undefined ? prop.planningCompleted : (prop.status === 'work' || prop.status === 'ready'),
+      workCompleted: prop.workCompleted !== undefined ? prop.workCompleted : (prop.status === 'ready')
+    };
+
+    onboardingPropertyRef.current = normalizedProp;
+    hasEvaluatedTourTriggerRef.current = true;
+    setIsOnboardingOpen(false);
+
+    if (uid) {
+      safeLocalStorageSetItem(`pg_demo_property_deleted_${uid}`, 'true');
+      safeLocalStorageSetItem(`property_genius_onboarding_${uid}_completed`, 'true');
+      safeLocalStorageRemoveItem(`pg_new_user_tour_pending_${uid}`);
+      safeLocalStorageRemoveItem(`pg_just_signed_up_${uid}`);
+      safeLocalStorageRemoveItem('pg_guest_tour_pending');
+      safeLocalStorageSetItem('property_genius_onboarding_guest_completed', 'true');
+    }
+
+    setProperties(prev => {
+      const withoutDemo = prev.filter(p => !isDemoPropertyItem(p));
+      const exists = withoutDemo.some(p => p.id === normalizedProp.id);
+      const next = exists
+        ? withoutDemo.map(p => (p.id === normalizedProp.id ? normalizedProp : p))
+        : [normalizedProp, ...withoutDemo];
+      const normalizedNext = normalizeProperties(next);
+      if (uid) {
+        safeLocalStorageSetItem(`property_genius_data_${uid}`, JSON.stringify(normalizedNext));
+      }
+      return normalizedNext;
+    });
+
+    logAnalyticsEvent('create_property', {
+      property_id: normalizedProp.id,
+      name: normalizedProp.name || 'Untitled',
+      type: normalizedProp.type,
+      status: normalizedProp.status,
+      source: 'signup_onboarding_wizard',
+    });
+
+    if (uid && !auth?.currentUser?.isAnonymous) {
+      try {
+        await saveProperty(uid, normalizedProp);
+      } catch (err) {
+        console.warn('[Onboarding] Property Firestore save notice:', err);
+      }
+    }
+  };
+
+  const handleExitSignUpWizard = () => {
+    setSignUpOnboardingActive(false);
+    onboardingPropertyRef.current = null;
+    if (auth?.currentUser) {
+      firebaseSignOut(auth).catch(() => {});
+    }
+  };
+
+  const handleCompleteOnboarding = () => {
+    const uid = auth?.currentUser?.uid;
+    if (uid) {
+      safeLocalStorageSetItem(`property_genius_onboarding_${uid}_completed`, 'true');
+      safeLocalStorageRemoveItem(`pg_new_user_tour_pending_${uid}`);
+      safeLocalStorageRemoveItem(`pg_just_signed_up_${uid}`);
+    }
+    safeLocalStorageSetItem('property_genius_onboarding_guest_completed', 'true');
+    safeLocalStorageRemoveItem('pg_guest_tour_pending');
+    hasEvaluatedTourTriggerRef.current = true;
+    setIsOnboardingOpen(false);
+    setSignUpOnboardingActive(false);
+    setIsAuthenticated(true);
+    navigate('dashboard', 'push');
   };
 
   const onSaveProperty = (prop: Property, bypassNavigation = false, silent = false) => {
@@ -2997,7 +3114,7 @@ function AppWrapper() {
       email: '',
       phone: '',
       company: '',
-      image: getDefaultAvatarIcon('Property Genius')
+      image: getDefaultAvatarIcon('KeyCollect')
     });
     setIsAuthenticated(false);
     navigate('splash', 'none');
@@ -3083,6 +3200,13 @@ function AppWrapper() {
             isUserDataLoading={isUserDataLoading}
             setIsUserDataLoading={setIsUserDataLoading}
             onRestoreProperties={handleRestoreUserProperties}
+            isSignUpWizardActive={isSignUpOnboardingActive}
+            onStartSignUpWizard={() => setSignUpOnboardingActive(true)}
+            onExitSignUpWizard={handleExitSignUpWizard}
+            onBeginOnboardingAuth={handleBeginOnboardingAuth}
+            onSaveOnboardingProperty={handleSaveOnboardingProperty}
+            onCompleteOnboarding={handleCompleteOnboarding}
+            setIntegrationsTrigger={setIntegrationsTrigger}
           />
         </APIProvider>
       ) : (
@@ -3162,6 +3286,13 @@ function AppWrapper() {
           isUserDataLoading={isUserDataLoading}
           setIsUserDataLoading={setIsUserDataLoading}
           onRestoreProperties={handleRestoreUserProperties}
+          isSignUpWizardActive={isSignUpOnboardingActive}
+          onStartSignUpWizard={() => setSignUpOnboardingActive(true)}
+          onExitSignUpWizard={handleExitSignUpWizard}
+          onBeginOnboardingAuth={handleBeginOnboardingAuth}
+          onSaveOnboardingProperty={handleSaveOnboardingProperty}
+          onCompleteOnboarding={handleCompleteOnboarding}
+          setIntegrationsTrigger={setIntegrationsTrigger}
         />
       )}
 
@@ -3395,6 +3526,13 @@ interface AppContentProps {
   isUserDataLoading?: boolean;
   setIsUserDataLoading?: React.Dispatch<React.SetStateAction<boolean>>;
   onRestoreProperties?: () => void;
+  isSignUpWizardActive?: boolean;
+  onStartSignUpWizard?: () => void;
+  onExitSignUpWizard?: () => void;
+  onBeginOnboardingAuth?: () => void;
+  onSaveOnboardingProperty?: (property: Property, userId?: string) => Promise<void> | void;
+  onCompleteOnboarding?: () => void;
+  setIntegrationsTrigger?: React.Dispatch<React.SetStateAction<number>>;
 }
 
 
@@ -3475,7 +3613,14 @@ function AppContent({
   handlePropertyDragOver,
   handlePropertyDragEnd,
   handlePropertyMove,
-  setProperties
+  setProperties,
+  isSignUpWizardActive = false,
+  onStartSignUpWizard,
+  onExitSignUpWizard,
+  onBeginOnboardingAuth,
+  onSaveOnboardingProperty,
+  onCompleteOnboarding,
+  setIntegrationsTrigger,
 }: AppContentProps) {
   const { t, isRTL, language, currencySymbol, theme } = useLanguage();
   const isLight = theme === 'light';
@@ -3872,9 +4017,9 @@ function AppContent({
             if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
               try {
                 const voiceUrl = getReminderVoiceUrl(data.itemType || 'default', data.title, data.body);
-                new Notification(data.title || "PropertyGenius Alert", {
+                new Notification(data.title || "KeyCollect Alert", {
                   body: data.body || "You have a new message.",
-                  icon: '/favicon.svg',
+                  icon: '/assets/aistudio/app-icon_91392580.png',
                   sound: isReminderVoiceEnabled() ? voiceUrl : undefined,
                   silent: false
                 } as any);
@@ -3887,7 +4032,7 @@ function AppContent({
             if (isAuthenticated && nav.currentScreen !== 'splash' && nav.currentScreen !== 'auth') {
               setActiveGlobalAlert({
                 id: change.doc.id,
-                title: data.title || "PropertyGenius Alert",
+                title: data.title || "KeyCollect Alert",
                 message: data.body || "You have a new message.",
                 propertyName: "Firebase Message",
                 itemType: "task"
@@ -3926,7 +4071,7 @@ function AppContent({
         return;
       }
 
-      const title = payload.notification?.title || payload.data?.title || "PropertyGenius Notification";
+      const title = payload.notification?.title || payload.data?.title || "KeyCollect Notification";
       const body = payload.notification?.body || payload.data?.body || "You have a new update.";
       
       playReminderVoice(payload.data?.itemType || 'default', { title, message: body });
@@ -3967,7 +4112,7 @@ function AppContent({
             return;
           }
 
-          const title = payload.notification?.title || payload.data?.title || "PropertyGenius Notification";
+          const title = payload.notification?.title || payload.data?.title || "KeyCollect Notification";
           const body = payload.notification?.body || payload.data?.body || "You have a new update.";
           
           playReminderVoice(payload.data?.itemType || 'default', { title, message: body });
@@ -4986,17 +5131,15 @@ function AppContent({
           <div className="space-y-10">
             {/* Logo / Title Area & Expand/Hide Button */}
             <div className={`flex ${isSidebarExpanded ? 'flex-row items-center justify-between' : 'flex-col items-center gap-4'} gap-2`}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0">
-                  <AppLogo size={40} />
-                </div>
-                {isSidebarExpanded && (
-                  <div>
-                    <h1 className="text-[19px] font-black tracking-tight leading-none">
-                      <span className="text-white">Property</span>
-                      <span className="text-[#2ecc71]">Genius</span>
-                    </h1>
-                    <span className="text-[9px] font-extrabold text-[#54cca3] tracking-[0.18em] uppercase block mt-1 leading-none">{t.dashboard.subtitle}</span>
+              <div className="flex items-center gap-3 min-w-0">
+                {isSidebarExpanded ? (
+                  <div className="min-w-0">
+                    <AppWordmark height={28} />
+                    <span className="text-[9px] font-extrabold text-[#54cca3] tracking-[0.18em] uppercase block mt-1.5 leading-none">{t.dashboard.subtitle}</span>
+                  </div>
+                ) : (
+                  <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center">
+                    <AppLogo size={38} />
                   </div>
                 )}
               </div>
@@ -5114,7 +5257,7 @@ function AppContent({
               } ${
                 isLight ? 'text-[#6b7b6d]' : 'text-[#869486]'
               } font-medium`}
-              title={`Property Genius v${APP_VERSION}`}
+              title={`KeyCollect v${APP_VERSION}`}
             >
               <span>v{APP_VERSION}</span>
             </div>
@@ -5142,7 +5285,16 @@ function AppContent({
                   onAuthenticated={() => {
                     setIsAuthenticated(true);
                     navigate('dashboard', 'push');
-                  }} 
+                  }}
+                  isSignUpWizardActive={isSignUpWizardActive}
+                  onStartSignUpWizard={onStartSignUpWizard}
+                  onExitSignUpWizard={onExitSignUpWizard}
+                  onBeginOnboardingAuth={onBeginOnboardingAuth}
+                  onSaveOnboardingProperty={onSaveOnboardingProperty}
+                  onCompleteOnboarding={onCompleteOnboarding}
+                  userProfile={userProfile}
+                  setUserProfile={setUserProfile}
+                  setIntegrationsTrigger={setIntegrationsTrigger}
                 />
               )}
               {nav.currentScreen === 'dashboard' && (
@@ -5764,7 +5916,7 @@ function AppContent({
                       email: '',
                       phone: '',
                       company: '',
-                      image: getDefaultAvatarIcon('Property Genius')
+                      image: getDefaultAvatarIcon('KeyCollect')
                     });
 
                     try {

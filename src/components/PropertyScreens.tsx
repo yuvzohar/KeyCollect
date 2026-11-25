@@ -57,7 +57,7 @@ import { formatToDDMMYYYY, getRecurringIntervalLabel, cleanAndParseAmount, parse
 import { getPredefinedCategoryLabel, PREDEFINED_PROFESSIONS_LIST, getPredefinedProfessionLabel, getProfessionIcon, getPredefinedCategories } from '../utils/categoryHelpers';
 import { checkIsPremiumActive, getContactConnectedProperties, getTenantPayments, deduplicateTenants, getPropertyNetIncome, getBillOccurrences, getNextPaymentDate } from '../utils/tenantHelpers';
 import { GOOGLE_MAPS_API_KEY, hasValidMapsKey, PROPERTY_COLORS, PropertyMarkers, PropertyMap, PreviewMap, PropertyMarker, MapSetupSplash } from './PropertyMapMarkers';
-import { AppLogo } from './AppLogo';
+import { AppLogo, AppWordmark } from './AppLogo';
 import { SplashScreen } from './SplashScreen';
 import { AboutScreen } from './AboutScreen';
 import { LanguageSettingsScreen } from './LanguageSettingsScreen';
@@ -283,12 +283,8 @@ function PropertiesManager({
           >
             {isRTL ? <ArrowRight size={24} /> : <ArrowLeft size={24} />}
           </button>
-          <div className="flex items-center gap-2" dir="ltr">
-            <Building2 size={18} className="text-[#2ecc71]" />
-            <span className="text-xl font-bold tracking-tight">
-              <span className={isLight ? 'text-slate-900' : 'text-white'}>Property</span>
-              <span className="text-[#2ecc71]">Genius</span>
-            </span>
+          <div className="flex items-center justify-center" dir="ltr">
+            <AppWordmark height={24} />
           </div>
         </header>
 
@@ -419,8 +415,8 @@ function PropertiesManager({
                     </div>
 
                     <div dir="ltr" className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center justify-center select-none">
-                      <span className={isLight ? 'text-slate-900' : 'text-white'}>Property</span>
-                      <span className="text-[#2ecc71]">Genius</span>
+                      <span className={isLight ? 'text-[#1D3659]' : 'text-white'}>Key</span>
+                      <span className="text-[#62C976]">Collect</span>
                     </div>
                   </div>
                 </div>

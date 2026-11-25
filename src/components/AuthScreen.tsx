@@ -16,15 +16,42 @@ import {
   signInAsGuest,
   logAnalyticsEvent 
 } from '../lib/firebase';
-import { Screen, TransitionDirection } from '../types';
-import { AppLogo } from './AppLogo';
+import { Property, Screen, TransitionDirection, UserProfile } from '../types';
+import { AppWordmark } from './AppLogo';
 import { safeLocalStorageGetItem, safeLocalStorageSetItem, safeLocalStorageRemoveItem } from '../lib/storage';
 import { useWelcomeHeroHeadline, usePrimaryCtaText } from '../lib/remoteConfig';
 import { checkAndSendNewUserWelcomeEmail } from '../lib/firestoreService';
 import { GoogleIcon, AppleIcon } from './SocialIcons';
 import { AuthFeatureSlider } from './AuthFeatureSlider';
+import { SignUpOnboardingWizard } from './SignUpOnboardingWizard';
 
-export function AuthScreen({ onNavigate, onAuthenticated }: { onNavigate: (s: Screen, d: TransitionDirection) => void, onAuthenticated: () => void }) {
+export interface AuthScreenProps {
+  onNavigate: (s: Screen, d: TransitionDirection) => void;
+  onAuthenticated: () => void;
+  isSignUpWizardActive?: boolean;
+  onStartSignUpWizard?: () => void;
+  onExitSignUpWizard?: () => void;
+  onBeginOnboardingAuth?: () => void;
+  onSaveOnboardingProperty?: (property: Property, userId?: string) => Promise<void> | void;
+  onCompleteOnboarding?: () => void;
+  userProfile?: UserProfile;
+  setUserProfile?: React.Dispatch<React.SetStateAction<UserProfile>>;
+  setIntegrationsTrigger?: React.Dispatch<React.SetStateAction<number>>;
+}
+
+export function AuthScreen({
+  onNavigate,
+  onAuthenticated,
+  isSignUpWizardActive = false,
+  onStartSignUpWizard,
+  onExitSignUpWizard,
+  onBeginOnboardingAuth,
+  onSaveOnboardingProperty,
+  onCompleteOnboarding,
+  userProfile,
+  setUserProfile,
+  setIntegrationsTrigger,
+}: AuthScreenProps) {
   const { t, language, theme, isRTL } = useLanguage();
   const isLight = theme === 'light';
   const [isMobileInfoOpen, setIsMobileInfoOpen] = useState(false);
@@ -33,7 +60,7 @@ export function AuthScreen({ onNavigate, onAuthenticated }: { onNavigate: (s: Sc
     return safeLocalStorageGetItem('pg_has_previous_session') === 'true';
   }, []);
 
-  const [mode, setMode] = useState<'login' | 'signup'>(hasPreviousSession ? 'login' : 'signup');
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -251,11 +278,19 @@ export function AuthScreen({ onNavigate, onAuthenticated }: { onNavigate: (s: Sc
         return;
       }
 
-      const isIframe = 
-        err?.isIframeBlocked || 
+      if (err?.code === 'auth/unauthorized-domain' || err?.message?.includes('auth/unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        logAnalyticsEvent('auth_failed', { mode: 'google_popup', error_code: 'auth/unauthorized-domain' });
+        setError(
+          `Domain "${host}" is not authorized for Google Sign-In in Firebase Console (Authentication → Settings → Authorized domains). Add this domain or sign in with Email.`
+        );
+        return;
+      }
+
+      const isIframe =
+        err?.isIframeBlocked ||
         err?.code === 'auth/iframe-popup-blocked' ||
         err?.code === 'auth/popup-blocked' ||
-        (typeof window !== 'undefined' && window.self !== window.top) ||
         err?.message?.toLowerCase().includes('iframe') ||
         err?.message?.toLowerCase().includes('popup sign-in blocked');
 
@@ -398,6 +433,34 @@ export function AuthScreen({ onNavigate, onAuthenticated }: { onNavigate: (s: Sc
     ? t.auth.createAccount
     : (hasPreviousSession ? t.auth.welcomeBack : (t.auth.signIn || 'Sign In'));
 
+  if (isSignUpWizardActive) {
+    return (
+      <SignUpOnboardingWizard
+        onBackToLogin={() => {
+          setMode('login');
+          setError(null);
+          onExitSignUpWizard?.();
+        }}
+        onBeginOnboardingAuth={() => {
+          onBeginOnboardingAuth?.();
+        }}
+        onSaveOnboardingProperty={async (property, userId) => {
+          await onSaveOnboardingProperty?.(property, userId);
+        }}
+        onCompleteOnboarding={() => {
+          if (onCompleteOnboarding) {
+            onCompleteOnboarding();
+          } else {
+            onAuthenticated();
+          }
+        }}
+        userProfile={userProfile}
+        setUserProfile={setUserProfile}
+        setIntegrationsTrigger={setIntegrationsTrigger}
+      />
+    );
+  }
+
   return (
     <div
       dir={isRTL ? 'rtl' : 'ltr'}
@@ -414,17 +477,15 @@ export function AuthScreen({ onNavigate, onAuthenticated }: { onNavigate: (s: Sc
           {/* Logo & Value Proposition (Tasks 1.1, 1.2, 1.4) */}
           <div className="flex flex-col items-center text-center">
             <motion.div 
-              initial={{ scale: 0.85, opacity: 0 }}
+              initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: 'spring', damping: 18 }}
-              className="relative inline-block mb-3 select-none"
+              className="relative inline-flex items-center justify-center mb-3 select-none"
             >
               <div className="absolute inset-0 bg-[#2ecc71]/15 rounded-3xl filter blur-xl scale-110"></div>
-              <AppLogo size={58} className="w-[58px] h-[58px]" />
+              <AppWordmark height={44} className="relative z-10" />
             </motion.div>
-            <h1 className={`text-3xl font-black tracking-tight lowercase ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
-              Property<span className={isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'}>Genius</span>
-            </h1>
+            <h1 className="sr-only">KeyCollect</h1>
             <p className={`mt-2 text-base font-bold leading-snug max-w-sm ${isLight ? 'text-[#0f1811]' : 'text-[#eef3ee]'}`}>
               {heroHeadline}
             </p>
@@ -710,8 +771,12 @@ export function AuthScreen({ onNavigate, onAuthenticated }: { onNavigate: (s: Sc
             <button
               type="button"
               onClick={() => {
-                setMode(mode === 'login' ? 'signup' : 'login');
                 setError(null);
+                if (mode === 'login' && onStartSignUpWizard) {
+                  onStartSignUpWizard();
+                } else {
+                  setMode(mode === 'login' ? 'signup' : 'login');
+                }
               }}
               className={`w-full min-h-[48px] px-4 py-3 rounded-2xl text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                 isLight
@@ -745,7 +810,7 @@ export function AuthScreen({ onNavigate, onAuthenticated }: { onNavigate: (s: Sc
                     : 'text-[#eef3ee] hover:bg-[#19261b]'
                 }`}
               >
-                <span>{t.auth.whatIsPropertyGenius || 'What is PropertyGenius?'}</span>
+                <span>{t.auth.whatIsPropertyGenius || 'What is KeyCollect?'}</span>
                 <ChevronDown
                   size={18}
                   className={`shrink-0 transition-transform duration-200 ${
@@ -786,7 +851,7 @@ export function AuthScreen({ onNavigate, onAuthenticated }: { onNavigate: (s: Sc
               : 'bg-[#111a13] border-[#212e23]'
           }`}
         >
-          {/* Subtle Green Ambient Glow matching existing PropertyGenius green palette */}
+          {/* Subtle Green Ambient Glow matching existing KeyCollect green palette */}
           <div
             aria-hidden="true"
             className={`pointer-events-none absolute -top-24 -end-24 w-[420px] h-[420px] rounded-full blur-3xl ${

@@ -427,7 +427,7 @@ function AddMilestoneScreen({ onNavigate, onSave, initialMilestone, globalContac
         } else {
           await navigator.share({
             title: name,
-            text: `Sharing PropertyGenius asset: ${name}`,
+            text: `Sharing KeyCollect asset: ${name}`,
           });
         }
       } catch (error: any) {
@@ -441,7 +441,7 @@ function AddMilestoneScreen({ onNavigate, onSave, initialMilestone, globalContac
         try {
           await navigator.share({
             title: name,
-            text: `PropertyGenius asset: ${name}`,
+            text: `KeyCollect asset: ${name}`,
           });
         } catch (e: any) {
           const innerMsg = String(e?.message || e || '').toLowerCase();

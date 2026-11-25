@@ -377,7 +377,7 @@ export function PortfolioAssistantDrawer({
     
     if (count === 0) {
       if (isHe) {
-        return `### 🏢 עוזר פורטפוליו AI (PropertyGenius AI)
+        return `### 🏢 עוזר פורטפוליו AI (KeyCollect AI)
 שלום! אני עוזר הפורטפוליו AI ואנליסט הנדל"ן שלך. בדקתי את הפרופיל שלך ובשלב זה **טרם הוזנו נכסים פעילים בפורטפוליו**.
 
 כדי שאוכל לספק לך תובנות תשואה, ניתוח תזרים ואופטימיזציה אסטרטגית מדויקת:
@@ -386,7 +386,7 @@ export function PortfolioAssistantDrawer({
 
 איזה שוק או יעד השקעה תרצה שננתח יחד?`;
       } else {
-        return `### 🏢 AI Portfolio Assistant (PropertyGenius AI)
+        return `### 🏢 AI Portfolio Assistant (KeyCollect AI)
 Hello! I am your AI Portfolio Assistant and senior real estate advisor. I have reviewed your profile and found **no properties currently registered in your portfolio**.
 
 To provide accurate yield calculations, cash flow projections, and strategic optimization:

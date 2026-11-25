@@ -253,8 +253,8 @@ export function AddTenantScreen({ propertyId, onNavigate, onSave, onSilentUpdate
       if (localConflict) {
         setIsAvailabilitySuccess(false);
         const errMsg = language === 'he'
-          ? "התאריכים אינם זמינים עקב התנגשות עם הזמנה קיימת בנכס ביומן PropertyGenius."
-          : "Unavailable due to conflict reservation of another guest detected by PropertyGenius Calendar.";
+          ? "התאריכים אינם זמינים עקב התנגשות עם הזמנה קיימת בנכס ביומן KeyCollect."
+          : "Unavailable due to conflict reservation of another guest detected by KeyCollect Calendar.";
         setAvailabilityMessage(errMsg);
         setShowAvailabilityDialog(true);
         return;

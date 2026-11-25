@@ -882,10 +882,10 @@ export default function RemindersDrawer({
                                   </div>
                                 </div>
 
-                                {/* PropertyGenius App Icon on Top Corner of the Card (as requested) */}
+                                {/* KeyCollect App Icon on Top Corner of the Card (as requested) */}
                                 <div 
                                   className={`absolute top-3.5 ${isRTL ? 'left-3.5' : 'right-3.5'} flex items-center gap-1.5 z-10 pointer-events-none`}
-                                  title="PropertyGenius"
+                                  title="KeyCollect"
                                 >
                                   <div className={`p-1 rounded-lg border shadow-sm ${
                                     isLight 
@@ -893,8 +893,8 @@ export default function RemindersDrawer({
                                       : 'bg-[#0e1d2c]/90 border-sky-500/30'
                                   }`}>
                                     <img 
-                                      src="/favicon-propertygenius.png" 
-                                      alt="PropertyGenius" 
+                                      src="/assets/aistudio/app-icon_91392580.png" 
+                                      alt="KeyCollect" 
                                       className="w-5 h-5 object-contain rounded"
                                     />
                                   </div>

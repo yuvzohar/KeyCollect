@@ -137,6 +137,15 @@ export async function saveUserProfile(userId: string, profile: any): Promise<voi
     if (compressedProfile.toolUsage !== undefined) {
       updatedData.toolUsage = compressedProfile.toolUsage;
     }
+    if (compressedProfile.referralSource !== undefined) {
+      updatedData.referralSource = compressedProfile.referralSource;
+    }
+    if (compressedProfile.referralSourceOther !== undefined) {
+      updatedData.referralSourceOther = compressedProfile.referralSourceOther;
+    }
+    if (compressedProfile.onboardingCompleted !== undefined) {
+      updatedData.onboardingCompleted = compressedProfile.onboardingCompleted;
+    }
     await setDoc(doc(db, 'users', userId), updatedData, { merge: true });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -1327,5 +1336,53 @@ export async function fetchUserCustomCategories(userId: string): Promise<string[
   }
   return [];
 }
+
+export interface ReferralSourceRecord {
+  userId: string;
+  userEmail?: string;
+  source: string;
+  otherDetails?: string;
+  language?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export async function saveReferralSource(
+  userId: string,
+  payload: Omit<ReferralSourceRecord, 'userId' | 'createdAt' | 'updatedAt'>
+): Promise<void> {
+  if (!db || !userId) return;
+  const now = new Date().toISOString();
+  const path = `referral_sources/${userId}`;
+  try {
+    const cleanSource = String(payload.source || '').trim();
+    const cleanOther = payload.otherDetails ? String(payload.otherDetails).trim() : '';
+    const record: ReferralSourceRecord = {
+      userId,
+      userEmail: (payload.userEmail || '').trim().toLowerCase(),
+      source: cleanSource,
+      otherDetails: cleanOther,
+      language: payload.language || 'en',
+      createdAt: now,
+      updatedAt: now,
+    };
+    await Promise.allSettled([
+      setDoc(doc(db, 'referral_sources', userId), record, { merge: true }),
+      setDoc(
+        doc(db, 'users', userId),
+        {
+          referralSource: cleanSource,
+          referralSourceOther: cleanOther,
+          onboardingCompleted: true,
+          updatedAt: now,
+        },
+        { merge: true }
+      ),
+    ]);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 
 

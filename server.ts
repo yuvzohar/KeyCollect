@@ -239,9 +239,9 @@ async function startServer() {
       if (trimmed.includes("<") && trimmed.includes(">")) {
         return trimmed;
       }
-      return `PropertyGenius <${trimmed}>`;
+      return `KeyCollect <${trimmed}>`;
     }
-    return "PropertyGenius <onboarding@resend.dev>";
+    return "KeyCollect <onboarding@resend.dev>";
   }
 
   function sanitizeResendPayload(payload: any) {
@@ -266,13 +266,13 @@ async function startServer() {
       : defaultFrom;
 
     if (from && !from.includes("<") && from.includes("@")) {
-      from = `PropertyGenius <${from}>`;
+      from = `KeyCollect <${from}>`;
     }
 
     // 3. Sanitize 'subject'
     let subject = typeof payload.subject === "string" && payload.subject.trim()
       ? payload.subject.trim()
-      : "PropertyGenius Notification";
+      : "KeyCollect Notification";
 
     // 4. Sanitize 'attachments' according to strict Resend schema: { filename, content, path, content_type }
     let attachments: any[] | undefined = undefined;
@@ -387,7 +387,7 @@ async function startServer() {
 
     console.log(`[Credit Alert] Sending credits alert email to ${CREDIT_ALERT_RECIPIENT} for: ${feature}`);
     try {
-      const subject = `[PropertyGenius Alert] Gemini API Credits Depleted / Low Balance`;
+      const subject = `[KeyCollect Alert] Gemini API Credits Depleted / Low Balance`;
       const html = `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #ffffff; border: 1px solid #eaeaea; border-radius: 12px;">
           <div style="display: flex; align-items: center; margin-bottom: 16px;">
@@ -406,7 +406,7 @@ async function startServer() {
             <a href="https://ai.studio/projects" style="color: #129c47; font-weight: 600; text-decoration: underline; display: inline-block; margin-top: 6px;">https://ai.studio/projects</a>
           </p>
           <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
-          <p style="font-size: 12px; color: #888; margin: 0;">PropertyGenius Automated System Notification &bull; ${new Date().toUTCString()}</p>
+          <p style="font-size: 12px; color: #888; margin: 0;">KeyCollect Automated System Notification &bull; ${new Date().toUTCString()}</p>
         </div>
       `;
 
@@ -752,7 +752,7 @@ async function startServer() {
               currency: 'usd', // y.z
               product_data: {
                 name: targetProductName,
-                description: billingCycle === 'yearly' ? 'PropertyGenius PRO Plan (Yearly)' : 'PropertyGenius PRO Plan (Monthly)',
+                description: billingCycle === 'yearly' ? 'KeyCollect PRO Plan (Yearly)' : 'KeyCollect PRO Plan (Monthly)',
               },
               unit_amount: billingCycle === 'yearly' ? 9588 : 999,
               recurring: {
@@ -1270,7 +1270,7 @@ async function startServer() {
               email: userEmail,
               name: userEmail.split('@')[0] || "User",
               source: isTestMode ? "tok_visa" : undefined,
-              metadata: { source: "PropertyGenius Simulated Webhook Sync" }
+              metadata: { source: "KeyCollect Simulated Webhook Sync" }
             });
             console.log(`[Stripe Sync Webhook] Created new Stripe customer: ${customer.id}`);
           }
@@ -1296,7 +1296,7 @@ async function startServer() {
             if (!prod) {
               prod = await stripe.products.create({
                 name: targetProductName,
-                description: billingCycle === 'yearly' ? 'PropertyGenius PRO Plan (Yearly)' : 'PropertyGenius PRO Plan (Monthly)',
+                description: billingCycle === 'yearly' ? 'KeyCollect PRO Plan (Yearly)' : 'KeyCollect PRO Plan (Monthly)',
               });
               console.log(`[Stripe Sync Webhook] Created missing Stripe product: ${prod.id}`);
             }
@@ -1324,7 +1324,7 @@ async function startServer() {
               const sub = await stripe.subscriptions.create({
                 customer: customer.id,
                 items: [{ price: priceId }],
-                description: "PropertyGenius Direct Synchronized Subscription"
+                description: "KeyCollect Direct Synchronized Subscription"
               });
               console.log(`[Stripe Sync Webhook] Created real subscription in Stripe: ${sub.id}`);
             }
@@ -2359,7 +2359,7 @@ ${roomsSpec}
           ${spaceCardsSvg}
           
           <!-- Footer -->
-          <text x="400" y="600" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="700" fill="#64748b" letter-spacing="2">PROPERTYGENIUS AI ARCHITECTURAL ENGINE • FLOOR PLAN VISUAL BREAKDOWN</text>
+          <text x="400" y="600" text-anchor="middle" font-family="system-ui, sans-serif" font-size="9" font-weight="700" fill="#64748b" letter-spacing="2">KEYCOLLECT AI ARCHITECTURAL ENGINE • FLOOR PLAN VISUAL BREAKDOWN</text>
         </svg>`;
 
         const syntheticImage = `data:image/svg+xml;base64,${Buffer.from(svgMarkup).toString('base64')}`;
@@ -2489,7 +2489,7 @@ ${roomsSpec}
         });
       }
 
-      const prompt = `You are PropertyGenius Autonomous Email Financial Examiner AI Agent.
+      const prompt = `You are KeyCollect Autonomous Email Financial Examiner AI Agent.
 Analyze this email to determine if it is a real-world billing, invoice, utility bill, rent demand, maintenance fee, periodic electricity/water/gas invoice, municipal tax (arnona), HOA dues, or payment confirmation/receipt.
 
 CRITICAL INSTRUCTIONS:
@@ -2593,13 +2593,13 @@ Return valid JSON with:
         ? `${publicAppUrl}/?screen=detail&propertyId=${propertyId}&tab=${tab}`
         : `${publicAppUrl}/?screen=dashboard`;
 
-      // Read public favicon-propertygenius.png and logo.png from local disk and build inline attachments
+      // Read public favicon-keycollect.png and logo.png from local disk and build inline attachments
       let inlineAttachments: any[] = [];
-      let iconSrc = `${publicAppUrl}/favicon-propertygenius.png`;
+      let iconSrc = `${publicAppUrl}/favicon-keycollect.png`;
       let logoSrc = `${publicAppUrl}/logo.png`;
 
       try {
-        const faviconPath = path.join(process.cwd(), "public", "favicon-propertygenius.png");
+        const faviconPath = path.join(process.cwd(), "public", "favicon-keycollect.png");
         const logoPath = path.join(process.cwd(), "public", "logo.png");
         
         if (fs.existsSync(faviconPath) && fs.existsSync(logoPath)) {
@@ -2609,26 +2609,26 @@ Return valid JSON with:
           inlineAttachments = [
             {
               content: faviconBase64,
-              filename: "favicon-propertygenius.png",
-              content_id: "propertygenius_icon",
-              contentId: "propertygenius_icon",
-              id: "propertygenius_icon",
+              filename: "favicon-keycollect.png",
+              content_id: "keycollect_icon",
+              contentId: "keycollect_icon",
+              id: "keycollect_icon",
               content_type: "image/png",
               disposition: "inline"
             },
             {
               content: logoBase64,
               filename: "logo.png",
-              content_id: "propertygenius_logo",
-              contentId: "propertygenius_logo",
-              id: "propertygenius_logo",
+              content_id: "keycollect_logo",
+              contentId: "keycollect_logo",
+              id: "keycollect_logo",
               content_type: "image/png",
               disposition: "inline"
             }
           ];
           
-          iconSrc = "cid:propertygenius_icon";
-          logoSrc = "cid:propertygenius_logo";
+          iconSrc = "cid:keycollect_icon";
+          logoSrc = "cid:keycollect_logo";
         }
       } catch (err) {
         console.error("[Resend Email] Failed to load local email assets, falling back to absolute URLs:", err);
@@ -2667,7 +2667,7 @@ Return valid JSON with:
 <html>
 <head>
   <meta charset="utf-8">
-  <title>PropertyGenius Notification</title>
+  <title>KeyCollect Notification</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7f4; color: #0f1811; -webkit-font-smoothing: antialiased;">
   <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f4; padding: 40px 20px;">
@@ -2682,10 +2682,10 @@ Return valid JSON with:
               <table width="100%" border="0" cellspacing="0" cellpadding="0">
                 <tr>
                   <td width="56" style="vertical-align: middle;">
-                    <img src="${iconSrc}" alt="PropertyGenius Icon" width="48" height="48" style="display: block; border-radius: 12px; object-fit: contain;" />
+                    <img src="${iconSrc}" alt="KeyCollect Icon" width="48" height="48" style="display: block; border-radius: 12px; object-fit: contain;" />
                   </td>
                   <td style="vertical-align: middle; padding-left: 12px;">
-                    <img src="${logoSrc}" alt="PropertyGenius Logo" height="34" style="display: block; margin-bottom: 2px; max-width: 220px; object-fit: contain;" />
+                    <img src="${logoSrc}" alt="KeyCollect Logo" height="34" style="display: block; margin-bottom: 2px; max-width: 220px; object-fit: contain;" />
                     <span style="display: block; font-size: 11px; font-weight: 700; color: #5a6e5c; text-transform: uppercase; letter-spacing: 0.1em;">Smart Alerts Server</span>
                   </td>
                 </tr>
@@ -2737,7 +2737,7 @@ Return valid JSON with:
         <table width="100%" max-width="560px" border="0" cellspacing="0" cellpadding="0" style="max-width: 560px; margin-top: 16px;">
           <tr>
             <td align="center" style="font-size: 11px; font-weight: 600; color: #5a6e5c; text-transform: uppercase; letter-spacing: 0.08em;">
-              &copy; ${new Date().getFullYear()} PropertyGenius Inc. All rights reserved.
+              &copy; ${new Date().getFullYear()} KeyCollect Inc. All rights reserved.
             </td>
           </tr>
         </table>
@@ -2783,13 +2783,13 @@ Return valid JSON with:
     try {
       const origin = getRequestOrigin(req);
 
-      // Read public favicon-propertygenius.png and logo.png from local disk and build inline attachments
+      // Read public favicon-keycollect.png and logo.png from local disk and build inline attachments
       let inlineAttachments: any[] = [];
-      let iconSrc = `${origin}/favicon-propertygenius.png`;
+      let iconSrc = `${origin}/favicon-keycollect.png`;
       let logoSrc = `${origin}/logo.png`;
 
       try {
-        const faviconPath = path.join(process.cwd(), "public", "favicon-propertygenius.png");
+        const faviconPath = path.join(process.cwd(), "public", "favicon-keycollect.png");
         const logoPath = path.join(process.cwd(), "public", "logo.png");
         
         if (fs.existsSync(faviconPath) && fs.existsSync(logoPath)) {
@@ -2799,26 +2799,26 @@ Return valid JSON with:
           inlineAttachments = [
             {
               content: faviconBase64,
-              filename: "favicon-propertygenius.png",
-              content_id: "propertygenius_icon",
-              contentId: "propertygenius_icon",
-              id: "propertygenius_icon",
+              filename: "favicon-keycollect.png",
+              content_id: "keycollect_icon",
+              contentId: "keycollect_icon",
+              id: "keycollect_icon",
               content_type: "image/png",
               disposition: "inline"
             },
             {
               content: logoBase64,
               filename: "logo.png",
-              content_id: "propertygenius_logo",
-              contentId: "propertygenius_logo",
-              id: "propertygenius_logo",
+              content_id: "keycollect_logo",
+              contentId: "keycollect_logo",
+              id: "keycollect_logo",
               content_type: "image/png",
               disposition: "inline"
             }
           ];
           
-          iconSrc = "cid:propertygenius_icon";
-          logoSrc = "cid:propertygenius_logo";
+          iconSrc = "cid:keycollect_icon";
+          logoSrc = "cid:keycollect_logo";
         }
       } catch (err) {
         console.error("[Resend Welcome Email] Failed to load local email assets, falling back to absolute URLs:", err);
@@ -2827,14 +2827,14 @@ Return valid JSON with:
       const { data, error } = await safeSendResendEmail({
         from: getSenderFromEmail(),
         to: [cleanEmail],
-        subject: "Welcome to PropertyGenius!!",
+        subject: "Welcome to KeyCollect!!",
         attachments: inlineAttachments,
         html: `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Welcome to PropertyGenius!!</title>
+  <title>Welcome to KeyCollect!!</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7f4; color: #0f1811; -webkit-font-smoothing: antialiased;">
   <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f4; padding: 40px 20px;">
@@ -2849,10 +2849,10 @@ Return valid JSON with:
               <table width="100%" border="0" cellspacing="0" cellpadding="0">
                 <tr>
                   <td width="56" style="vertical-align: middle;">
-                    <img src="${iconSrc}" alt="PropertyGenius Icon" width="48" height="48" style="display: block; border-radius: 12px; object-fit: contain;" />
+                    <img src="${iconSrc}" alt="KeyCollect Icon" width="48" height="48" style="display: block; border-radius: 12px; object-fit: contain;" />
                   </td>
                   <td style="vertical-align: middle; padding-left: 12px;">
-                    <img src="${logoSrc}" alt="PropertyGenius Logo" height="34" style="display: block; margin-bottom: 2px; max-width: 220px; object-fit: contain;" />
+                    <img src="${logoSrc}" alt="KeyCollect Logo" height="34" style="display: block; margin-bottom: 2px; max-width: 220px; object-fit: contain;" />
                     <span style="display: block; font-size: 11px; font-weight: 700; color: #129c47; text-transform: uppercase; letter-spacing: 0.1em;">Smart Property Management</span>
                   </td>
                 </tr>
@@ -2864,13 +2864,13 @@ Return valid JSON with:
           <tr>
             <td style="padding: 40px 32px 32px 32px; background-color: #ffffff;">
               <div style="font-size: 11px; font-weight: 800; color: #129c47; text-transform: uppercase; letter-spacing: 0.15em; margin-bottom: 8px;">Official Welcome</div>
-              <h1 style="font-size: 24px; font-weight: 800; color: #0f1811; margin: 0 0 16px 0; letter-spacing: -0.02em; line-height: 1.25;">Welcome to PropertyGenius!!</h1>
+              <h1 style="font-size: 24px; font-weight: 800; color: #0f1811; margin: 0 0 16px 0; letter-spacing: -0.02em; line-height: 1.25;">Welcome to KeyCollect!!</h1>
               
               <!-- Divider -->
               <div style="height: 1px; background-color: #e2e8e2; margin: 24px 0;"></div>
               
               <p style="font-size: 15px; font-weight: 500; color: #2d3b2f; line-height: 1.6; margin: 0 0 16px 0;">
-                Hello and welcome to PropertyGenius!
+                Hello and welcome to KeyCollect!
               </p>
 
               <p style="font-size: 15px; font-weight: 500; color: #2d3b2f; line-height: 1.6; margin: 0 0 16px 0;">
@@ -2878,22 +2878,22 @@ Return valid JSON with:
               </p>
 
               <p style="font-size: 15px; font-weight: 500; color: #2d3b2f; line-height: 1.6; margin: 0 0 20px 0;">
-                PropertyGenius is designed to help you manage your properties in a smart, simple, and efficient way. Whether you are planning, renovating, renting, or selling, our platform gives you the tools you need to stay organized and make better decisions.
+                KeyCollect is designed to help you manage your properties in a smart, simple, and efficient way. Whether you are planning, renovating, renting, or selling, our platform gives you the tools you need to stay organized and make better decisions.
               </p>
 
               <p style="font-size: 15px; font-weight: 500; color: #2d3b2f; line-height: 1.6; margin: 0 0 4px 0;">
-                You can access PropertyGenius anytime through our web application at:
+                You can access KeyCollect anytime through our web application at:
               </p>
               <p style="font-size: 15px; font-weight: 700; margin: 0 0 20px 0;">
                 <a href="https://property-genius.app" style="color: #129c47; text-decoration: underline;">https://property-genius.app</a>
               </p>
 
               <p style="font-size: 15px; font-weight: 500; color: #2d3b2f; line-height: 1.6; margin: 0 0 20px 0;">
-                PropertyGenius is also available on Android and iPhone, allowing you to manage your properties wherever you are.
+                KeyCollect is also available on Android and iPhone, allowing you to manage your properties wherever you are.
               </p>
 
               <p style="font-size: 15px; font-weight: 500; color: #2d3b2f; line-height: 1.6; margin: 0 0 4px 0;">
-                To learn more about our features and discover how PropertyGenius can help you, visit our website:
+                To learn more about our features and discover how KeyCollect can help you, visit our website:
               </p>
               <p style="font-size: 15px; font-weight: 700; margin: 0 0 20px 0;">
                 <a href="https://property-genius.co" style="color: #129c47; text-decoration: underline;">https://property-genius.co</a>
@@ -2904,14 +2904,14 @@ Return valid JSON with:
               </p>
 
               <p style="font-size: 15px; font-weight: 500; color: #2d3b2f; line-height: 1.6; margin: 0 0 20px 0;">
-                Thank you for choosing PropertyGenius.
+                Thank you for choosing KeyCollect.
               </p>
 
               <p style="font-size: 15px; font-weight: 600; color: #2d3b2f; line-height: 1.6; margin: 0 0 4px 0;">
                 Best regards,
               </p>
               <p style="font-size: 15px; font-weight: 800; color: #0f1811; margin: 0;">
-                The PropertyGenius Team
+                The KeyCollect Team
               </p>
 
               <!-- Deep Link Call To Action Buttons -->
@@ -2940,7 +2940,7 @@ Return valid JSON with:
         <table width="100%" max-width="560px" border="0" cellspacing="0" cellpadding="0" style="max-width: 560px; margin-top: 16px;">
           <tr>
             <td align="center" style="font-size: 11px; font-weight: 600; color: #5a6e5c; text-transform: uppercase; letter-spacing: 0.08em;">
-              &copy; ${new Date().getFullYear()} PropertyGenius Inc. All rights reserved.
+              &copy; ${new Date().getFullYear()} KeyCollect Inc. All rights reserved.
             </td>
           </tr>
         </table>
@@ -3052,15 +3052,15 @@ Return valid JSON with:
       // Build deep-link redirecting securely to the dashboard
       const deepLinkUrl = `${publicAppUrl}/?screen=dashboard`;
 
-      const subject = `PropertyGenius: Your ${reportType === 'monthly' ? 'Monthly' : 'Weekly'} Performance Report`;
+      const subject = `KeyCollect: Your ${reportType === 'monthly' ? 'Monthly' : 'Weekly'} Performance Report`;
 
-      // Read public favicon-propertygenius.png and logo.png from local disk and build inline attachments
+      // Read public favicon-keycollect.png and logo.png from local disk and build inline attachments
       let inlineAttachments: any[] = [];
-      let iconSrc = `${publicAppUrl}/favicon-propertygenius.png`;
+      let iconSrc = `${publicAppUrl}/favicon-keycollect.png`;
       let logoSrc = `${publicAppUrl}/logo.png`;
 
       try {
-        const faviconPath = path.join(process.cwd(), "public", "favicon-propertygenius.png");
+        const faviconPath = path.join(process.cwd(), "public", "favicon-keycollect.png");
         const logoPath = path.join(process.cwd(), "public", "logo.png");
         
         if (fs.existsSync(faviconPath) && fs.existsSync(logoPath)) {
@@ -3070,26 +3070,26 @@ Return valid JSON with:
           inlineAttachments = [
             {
               content: faviconBase64,
-              filename: "favicon-propertygenius.png",
-              content_id: "propertygenius_icon",
-              contentId: "propertygenius_icon",
-              id: "propertygenius_icon",
+              filename: "favicon-keycollect.png",
+              content_id: "keycollect_icon",
+              contentId: "keycollect_icon",
+              id: "keycollect_icon",
               content_type: "image/png",
               disposition: "inline"
             },
             {
               content: logoBase64,
               filename: "logo.png",
-              content_id: "propertygenius_logo",
-              contentId: "propertygenius_logo",
-              id: "propertygenius_logo",
+              content_id: "keycollect_logo",
+              contentId: "keycollect_logo",
+              id: "keycollect_logo",
               content_type: "image/png",
               disposition: "inline"
             }
           ];
           
-          iconSrc = "cid:propertygenius_icon";
-          logoSrc = "cid:propertygenius_logo";
+          iconSrc = "cid:keycollect_icon";
+          logoSrc = "cid:keycollect_logo";
         }
       } catch (err) {
         console.error("[Resend Report] Failed to load local email assets, falling back to absolute URLs:", err);
@@ -3099,7 +3099,7 @@ Return valid JSON with:
       if (pdfBase64 && typeof pdfBase64 === "string" && pdfBase64.trim().length > 0) {
         attachmentsList.push({
           content: pdfBase64,
-          filename: `propertygenius_${reportType || 'weekly'}_report.pdf`
+          filename: `keycollect_${reportType || 'weekly'}_report.pdf`
         });
       }
 
@@ -3134,7 +3134,7 @@ Return valid JSON with:
 <html>
 <head>
   <meta charset="utf-8">
-  <title>PropertyGenius Weekly Report</title>
+  <title>KeyCollect Weekly Report</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f4f7f4; color: #0f1811; -webkit-font-smoothing: antialiased;">
   <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f4; padding: 40px 20px;">
@@ -3149,10 +3149,10 @@ Return valid JSON with:
               <table width="100%" border="0" cellspacing="0" cellpadding="0">
                 <tr>
                   <td width="56" style="vertical-align: middle;">
-                    <img src="${iconSrc}" alt="PropertyGenius Icon" width="48" height="48" style="display: block; border-radius: 12px; object-fit: contain;" />
+                    <img src="${iconSrc}" alt="KeyCollect Icon" width="48" height="48" style="display: block; border-radius: 12px; object-fit: contain;" />
                   </td>
                   <td style="vertical-align: middle; padding-left: 12px;">
-                    <img src="${logoSrc}" alt="PropertyGenius Logo" height="34" style="display: block; margin-bottom: 2px; max-width: 220px; object-fit: contain;" />
+                    <img src="${logoSrc}" alt="KeyCollect Logo" height="34" style="display: block; margin-bottom: 2px; max-width: 220px; object-fit: contain;" />
                     <span style="display: block; font-size: 11px; font-weight: 700; color: #5a6e5c; text-transform: uppercase; letter-spacing: 0.1em;">PERFORMANCE REPORTS</span>
                   </td>
                 </tr>
@@ -3189,7 +3189,7 @@ Return valid JSON with:
               <!-- Embedded Report Image -->
               <div style="font-size: 11px; font-weight: 800; color: #129c47; text-transform: uppercase; letter-spacing: 0.15em; margin-bottom: 12px; margin-top: 32px;">Report Snapshot</div>
               <div style="border-radius: 16px; overflow: hidden; border: 1px solid #e2e8e2; background-color: #ffffff; margin-bottom: 32px;">
-                <img src="${reportSnapshotSrc}" alt="PropertyGenius Performance Report Card" style="width: 100%; display: block; border: 0;" />
+                <img src="${reportSnapshotSrc}" alt="KeyCollect Performance Report Card" style="width: 100%; display: block; border: 0;" />
               </div>
               ` : ""}
 
@@ -3218,7 +3218,7 @@ Return valid JSON with:
         <table width="100%" max-width="600px" border="0" cellspacing="0" cellpadding="0" style="max-width: 600px; margin-top: 16px;">
           <tr>
             <td align="center" style="font-size: 11px; font-weight: 600; color: #5a6e5c; text-transform: uppercase; letter-spacing: 0.08em;">
-              &copy; ${new Date().getFullYear()} PropertyGenius Inc. All rights reserved.
+              &copy; ${new Date().getFullYear()} KeyCollect Inc. All rights reserved.
             </td>
           </tr>
         </table>
@@ -3415,7 +3415,7 @@ Return valid JSON with:
       return res.sendFile(robotsPath);
     }
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    return res.send("User-agent: *\nAllow: /\nSitemap: https://propertygenius.app/sitemap.xml\n");
+    return res.send("User-agent: *\nAllow: /\nSitemap: https://keycollect.app/sitemap.xml\n");
   });
 
   app.get("/sitemap.xml", (req, res) => {
@@ -3988,7 +3988,7 @@ Return valid JSON with:
         try {
           const { pipelineId, stageId } = await getHubSpotTicketStage(hubspotToken);
           const ticketSubject = `[New Customer] ${derivedFirst} ${derivedLast} (${rawEmail})`;
-          const ticketContent = `=== NEW REGISTERED CUSTOMER ACCOUNT ===\n• Email: ${rawEmail}\n• Full Name: ${derivedFirst} ${derivedLast}\n• Auth Provider: ${provider}\n• Phone Number: ${userPhone || 'N/A'}\n• Company Name: ${userCompany || 'N/A'}\n• Job Title / Role: ${userJobTitle || 'Property Manager / Owner'}\n• Subscription Tier: ${tier}\n• Language / Locale: ${userLanguage || 'en'}\n• Timezone: ${userTimezone || 'N/A'}\n• User ID: ${userId || 'N/A'}\n• Avatar / Photo URL: ${userPhoto || 'N/A'}\n• Source: ${source || 'PropertyGenius Platform'}\n• Registered At: ${createdAt || new Date().toISOString()}\n========================================`;
+          const ticketContent = `=== NEW REGISTERED CUSTOMER ACCOUNT ===\n• Email: ${rawEmail}\n• Full Name: ${derivedFirst} ${derivedLast}\n• Auth Provider: ${provider}\n• Phone Number: ${userPhone || 'N/A'}\n• Company Name: ${userCompany || 'N/A'}\n• Job Title / Role: ${userJobTitle || 'Property Manager / Owner'}\n• Subscription Tier: ${tier}\n• Language / Locale: ${userLanguage || 'en'}\n• Timezone: ${userTimezone || 'N/A'}\n• User ID: ${userId || 'N/A'}\n• Avatar / Photo URL: ${userPhoto || 'N/A'}\n• Source: ${source || 'KeyCollect Platform'}\n• Registered At: ${createdAt || new Date().toISOString()}\n========================================`;
 
           const ticketRes = await fetch("https://api.hubapi.com/crm/v3/objects/tickets", {
             method: "POST",
@@ -4139,7 +4139,7 @@ Return valid JSON with:
     const context = req.body.context;
 
     try {
-      const systemInstruction = `You are PropertyGenius AI, a specialized assistant for the PropertyGenius property management application.
+      const systemInstruction = `You are KeyCollect AI, a specialized assistant for the KeyCollect property management application.
       You help users manage and understand their properties, tenants, tasks, and financial portfolios.
 
       CORE APPLICATION KNOWLEDGE:
@@ -4409,9 +4409,9 @@ Return valid JSON with:
       // 5. Default General Conversational Response
       else {
         if (isHe) {
-          responseText = `שלום! אני **PropertyGenius AI**. שים לב כי כרגע חיבור ה-AI המלא נמצא תחת מגבלת מכסות זמנית, אך אני פועל במצב גיבוי מהיר.\n\nאני יכול לעזור לך לבצע פעולות נפוצות כמו:\n- **רישום נכס חדש** (למשל: *"צור נכס ברחוב רוטשילד 10 תל אביב"*)\n- **הוספת משימה לתיקון** (למשל: *"הוסף משימה לתקן את המזגן"*)\n- **רישום הוצאה או חשבון** (למשל: *"הוסף הוצאה של 250 שקלים על תיקון אינסטלציה"*)\n\nמה תרצה לעשות כעת?`;
+          responseText = `שלום! אני **KeyCollect AI**. שים לב כי כרגע חיבור ה-AI המלא נמצא תחת מגבלת מכסות זמנית, אך אני פועל במצב גיבוי מהיר.\n\nאני יכול לעזור לך לבצע פעולות נפוצות כמו:\n- **רישום נכס חדש** (למשל: *"צור נכס ברחוב רוטשילד 10 תל אביב"*)\n- **הוספת משימה לתיקון** (למשל: *"הוסף משימה לתקן את המזגן"*)\n- **רישום הוצאה או חשבון** (למשל: *"הוסף הוצאה של 250 שקלים על תיקון אינסטלציה"*)\n\nמה תרצה לעשות כעת?`;
         } else {
-          responseText = `Hello! I am your **PropertyGenius AI Assistant**. Please note that the primary AI service is currently running in a robust, high-performance offline fallback mode.\n\nI can still help you seamlessly execute key actions directly:\n- **Register a property** (e.g., *"Create a property named Sea View at Beach Road 12"*)\n- **Create tasks/repairs** (e.g., *"Add task to repair the kitchen sink"*)\n- **Log expenses** (e.g., *"Add bill for 450 dollars for electricity"*)\n\nHow can I assist you today?`;
+          responseText = `Hello! I am your **KeyCollect AI Assistant**. Please note that the primary AI service is currently running in a robust, high-performance offline fallback mode.\n\nI can still help you seamlessly execute key actions directly:\n- **Register a property** (e.g., *"Create a property named Sea View at Beach Road 12"*)\n- **Create tasks/repairs** (e.g., *"Add task to repair the kitchen sink"*)\n- **Log expenses** (e.g., *"Add bill for 450 dollars for electricity"*)\n\nHow can I assist you today?`;
         }
       }
       
@@ -5163,7 +5163,7 @@ END:VCALENDAR`;
       let icsContent = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//PropertyGenius//PropertyGenius iCal Generator//EN",
+        "PRODID:-//KeyCollect//KeyCollect iCal Generator//EN",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
         `X-WR-CALNAME:${propertyName} - ${platform.toUpperCase()}`,
@@ -5194,7 +5194,7 @@ END:VCALENDAR`;
           ? tenant.updatedAt.replace(/[-:]/g, "").split(".")[0] + "Z"
           : new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
 
-        const uid = `tenant-${tenant.id}@propertygenius.ai`;
+        const uid = `tenant-${tenant.id}@keycollect.app`;
         const guestName = `${tenant.firstName || ''} ${tenant.lastName || ''}`.trim() || 'Reserved Guest';
 
         icsContent.push("BEGIN:VEVENT");
@@ -5298,7 +5298,7 @@ END:VCALENDAR`;
         }
       }
 
-      const prompt = `You are Smart Docs AI, an elite legal, financial, and real estate document consultant for the PropertyGenius property investment & management platform.
+      const prompt = `You are Smart Docs AI, an elite legal, financial, and real estate document consultant for the KeyCollect property investment & management platform.
 
 Analyze the document "${fileName}" thoroughly based on its actual content.
 
@@ -5868,7 +5868,7 @@ Your entire output must be written in ${targetLangName}, formatted cleanly in Ma
         tasksCount: (p.tasks || []).length
       }));
 
-      const prompt = `You are PropertyGenius AI Portfolio Assistant, an elite financial advisor, senior real estate analyst, AND an autonomous in-app operational assistant capable of performing actions on the user's properties, tasks, milestones, expenses/bills, and tenants.
+      const prompt = `You are KeyCollect AI Portfolio Assistant, an elite financial advisor, senior real estate analyst, AND an autonomous in-app operational assistant capable of performing actions on the user's properties, tasks, milestones, expenses/bills, and tenants.
       
       USER CONTEXT:
       - Active Registered Properties (${properties.length} Total): ${JSON.stringify(propertiesSummary)}
@@ -6119,7 +6119,7 @@ Building a resilient, profitable real estate portfolio requires disciplined capi
 2. **Physical Inspection**: Inspect structural integrity, HVAC, plumbing, and roof condition to accurately model initial CapEx.
 3. **Rental Comps**: Verify true median rent per square meter and local average days on market (DOM).
 
-${totalProperties > 0 ? `\n> 💡 **Your Current Portfolio**: You currently have **${totalProperties} properties** tracked in PropertyGenius with an estimated gross yield of **${grossYield}%**.` : ''}`;
+${totalProperties > 0 ? `\n> 💡 **Your Current Portfolio**: You currently have **${totalProperties} properties** tracked in KeyCollect with an estimated gross yield of **${grossYield}%**.` : ''}`;
         }
       } else if (lowerQuery.includes('metric') || lowerQuery.includes('מדד') || lowerQuery.includes('yield') || lowerQuery.includes('תשואה') || lowerQuery.includes('roi') || lowerQuery.includes('cap rate')) {
         if (isHe) {

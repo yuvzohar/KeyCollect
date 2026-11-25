@@ -236,7 +236,7 @@ class FirebaseCrashlyticsService {
    */
   public testCrash() {
     this.log('Triggering manual test crash for verification');
-    const testError = new Error('PropertyGenius Crashlytics Test Crash: Verification Successful');
+    const testError = new Error('KeyCollect Crashlytics Test Crash: Verification Successful');
     testError.name = 'TestCrashException';
     this.recordError(testError, true, { isTestCrash: true });
     return testError;

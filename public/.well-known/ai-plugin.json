@@ -1,7 +1,7 @@
 {
   "schema_version": "v1",
-  "name_for_human": "PropertyGenius Real Estate Assistant",
-  "name_for_model": "propertygenius_assistant",
+  "name_for_human": "KeyCollect Real Estate Assistant",
+  "name_for_model": "keycollect_assistant",
   "description_for_human": "AI Real Estate Portfolio Management, Rental Yields, Tenant Tracking & Legal Contract Generator.",
   "description_for_model": "Assistant for analyzing real estate investment opportunities, computing rental yield and ROI, tracking tenant payments, managing property maintenance, and generating legal tenancy agreements.",
   "auth": {
@@ -9,9 +9,9 @@
   },
   "api": {
     "type": "openapi",
-    "url": "https://propertygenius.app/llms.txt"
+    "url": "https://keycollect.app/llms.txt"
   },
-  "logo_url": "https://propertygenius.app/favicon-propertygenius.png",
+  "logo_url": "https://keycollect.app/favicon-keycollect.png",
   "contact_email": "support@property-genius.co",
-  "legal_info_url": "https://propertygenius.app/#/about"
+  "legal_info_url": "https://keycollect.app/#/about"
 }

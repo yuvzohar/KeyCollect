@@ -178,12 +178,12 @@ const SUPPORT_KEYS: Record<string, Record<string, string>> = {
     ar: 'تم إرسال الملاحظات بنجاح!'
   },
   feedbackSuccessDesc: {
-    en: 'Thank you for helping us improve Property Genius. We review every submission.',
+    en: 'Thank you for helping us improve KeyCollect. We review every submission.',
     he: 'תודה על תרומתך לשיפור האפליקציה. אנו קוראים כל פנייה בעיון.',
-    ru: 'Спасибо за помощь в улучшении Property Genius. Мы просматриваем каждую заявку.',
-    fr: 'Merci de nous aider à améliorer Property Genius. Nous examinons chaque message.',
-    zh: '感谢您帮助我们改进 Property Genius。我们会认真审阅每条反馈。',
-    ar: 'شكراً لمساعدتنا في تحسين Property Genius. نحن نراجع كل طلب باهتمام.'
+    ru: 'Спасибо за помощь в улучшении KeyCollect. Мы просматриваем каждую заявку.',
+    fr: 'Merci de nous aider à améliorer KeyCollect. Nous examinons chaque message.',
+    zh: '感谢您帮助我们改进 KeyCollect。我们会认真审阅每条反馈。',
+    ar: 'شكراً لمساعدتنا في تحسين KeyCollect. نحن نراجع كل طلب باهتمام.'
   },
   submitAnother: {
     en: 'Submit Another Feedback',
@@ -202,12 +202,12 @@ const SUPPORT_KEYS: Record<string, Record<string, string>> = {
     ar: 'جولة تعريفية تفاعلية'
   },
   onboardingDesc: {
-    en: 'Take a quick guided walkthrough of the main features and workflow of Property Genius.',
-    he: 'קבלו סיור קצר על התכונות והאפשרויות המובילות ב-Property Genius.',
-    ru: 'Пройдите быстрый иллюстрированный тур по основным функциям Property Genius.',
-    fr: 'Suivez une visite rapide des fonctionnalités clés et du fonctionnement de Property Genius.',
-    zh: '快速浏览 Property Genius 的核心功能与操作流程。',
-    ar: 'استكشف جولة إرشادية سريعة حول أبرز ميزات وإمكانيات Property Genius.'
+    en: 'Take a quick guided walkthrough of the main features and workflow of KeyCollect.',
+    he: 'קבלו סיור קצר על התכונות והאפשרויות המובילות ב-KeyCollect.',
+    ru: 'Пройдите быстрый иллюстрированный тур по основным функциям KeyCollect.',
+    fr: 'Suivez une visite rapide des fonctionnalités clés et du fonctionnement de KeyCollect.',
+    zh: '快速浏览 KeyCollect 的核心功能与操作流程。',
+    ar: 'استكشف جولة إرشادية سريعة حول أبرز ميزات وإمكانيات KeyCollect.'
   },
   startTourBtn: {
     en: 'START GUIDED TOUR',
@@ -282,12 +282,12 @@ const SUPPORT_KEYS: Record<string, Record<string, string>> = {
     ar: 'تقييم تجربتك'
   },
   rateSatisfaction: {
-    en: 'How satisfied are you with PropertyGenius today?',
-    he: 'עד כמה אתה מרוצה מ-PropertyGenius היום?',
-    ru: 'Насколько вы довольны PropertyGenius сегодня?',
-    fr: "Êtes-vous satisfait de PropertyGenius aujourd'hui ?",
-    zh: '您今天对 PropertyGenius 的满意度如何？',
-    ar: 'ما مدى رضاك عن Property Genius اليوم؟'
+    en: 'How satisfied are you with KeyCollect today?',
+    he: 'עד כמה אתה מרוצה מ-KeyCollect היום?',
+    ru: 'Насколько вы довольны KeyCollect сегодня?',
+    fr: "Êtes-vous satisfait de KeyCollect aujourd'hui ?",
+    zh: '您今天对 KeyCollect 的满意度如何？',
+    ar: 'ما مدى رضاك عن KeyCollect اليوم؟'
   },
   submitRating: {
     en: 'SUBMIT RATING',
@@ -314,12 +314,12 @@ const SUPPORT_KEYS: Record<string, Record<string, string>> = {
     ar: 'شكراً جزيلاً على تقييمك!'
   },
   ratingThankYouDesc: {
-    en: 'Your rating helps us keep innovating and improving PropertyGenius.',
+    en: 'Your rating helps us keep innovating and improving KeyCollect.',
     he: 'הדירוג שלך עוזר לנו להמשיך לפתח ולשפר את המערכת.',
-    ru: 'Ваша оценка помогает нам продолжать развивать PropertyGenius.',
-    fr: 'Votre avis nous aide à continuer d’innover et d’améliorer PropertyGenius.',
-    zh: '您的评价有助于我们不断创新并改进 PropertyGenius。',
-    ar: 'تقييمك يساعدنا في مواصلة التطوير والابتكار في Property Genius.'
+    ru: 'Ваша оценка помогает нам продолжать развивать KeyCollect.',
+    fr: 'Votre avis nous aide à continuer d’innover et d’améliorer KeyCollect.',
+    zh: '您的评价有助于我们不断创新并改进 KeyCollect。',
+    ar: 'تقييمك يساعدنا في مواصلة التطوير والابتكار في KeyCollect.'
   },
   getInTouch: {
     en: 'Get in Touch',
@@ -368,12 +368,12 @@ const FAQ_ITEMS = [
     id: 'faq-1',
     category: 'Portfolio & Properties',
     q: {
-      en: 'How do I add and organize multiple properties in Property Genius?',
+      en: 'How do I add and organize multiple properties in KeyCollect?',
       he: 'כיצד מוסיפים ומנהלים מספר נכסים באפליקציה?',
       ru: 'Как добавлять и упорядочивать объекты недвижимости?',
       fr: 'Comment ajouter et organiser plusieurs biens immobiliers ?',
-      zh: '如何在 Property Genius 中添加和管理多个房产？',
-      ar: 'كيف يمكنني إضافة وتنظيم عدة عقارات في Property Genius؟'
+      zh: '如何在 KeyCollect 中添加和管理多个房产？',
+      ar: 'كيف يمكنني إضافة وتنظيم عدة عقارات في KeyCollect؟'
     },
     a: {
       en: 'Navigate to Properties and tap the "+ Add Property" button. You can define property types (residential, commercial, land), upload high-res images, set precise geo-coordinates, and map lease ledgers.',
@@ -396,12 +396,12 @@ const FAQ_ITEMS = [
       ar: 'كيف يتم احتساب تقرير الأرباح والخسائر (P&L) والتدفق النقدي؟'
     },
     a: {
-      en: 'Property Genius automatically aggregates contract rent revenue against operating expenses (OPEX), maintenance bills, and capital expenditures (CapEx). You can generate and export complete PDF P&L audits anytime.',
+      en: 'KeyCollect automatically aggregates contract rent revenue against operating expenses (OPEX), maintenance bills, and capital expenditures (CapEx). You can generate and export complete PDF P&L audits anytime.',
       he: 'המערכת משקללת אוטומטית את הכנסות השכירות מול הוצאות שוטפות, חשבונות תחזוקה והשקעות הון (CapEx). ניתן להפיק דוח PDF מקיף בלחיצת כפתור.',
-      ru: 'Property Genius автоматически сопоставляет доходы от аренды с операционными расходами (OPEX) и капитальными затратами (CapEx).',
-      fr: 'Property Genius agrège automatiquement les revenus locatifs et les dépenses d’exploitation (OPEX) et d’investissement (CapEx).',
-      zh: 'Property Genius 自动将合同租金收入与运营支出 (OPEX)、维护账单和资本支出 (CapEx) 进行汇总，可随时导出完整 PDF 审计报告。',
-      ar: 'يقوم Property Genius بتجميع إيرادات عقود الإيجار تلقائياً مقابل المصاريف التشغيلية (OPEX)، وفواتير الصيانة، والإنفاق الرأسمالي (CapEx). يمكنك تصدير تقرير PDF شامل في أي وقت.'
+      ru: 'KeyCollect автоматически сопоставляет доходы от аренды с операционными расходами (OPEX) и капитальными затратами (CapEx).',
+      fr: 'KeyCollect agrège automatiquement les revenus locatifs et les dépenses d’exploitation (OPEX) et d’investissement (CapEx).',
+      zh: 'KeyCollect 自动将合同租金收入与运营支出 (OPEX)、维护账单和资本支出 (CapEx) 进行汇总，可随时导出完整 PDF 审计报告。',
+      ar: 'يقوم KeyCollect بتجميع إيرادات عقود الإيجار تلقائياً مقابل المصاريف التشغيلية (OPEX)، وفواتير الصيانة، والإنفاق الرأسمالي (CapEx). يمكنك تصدير تقرير PDF شامل في أي وقت.'
     }
   },
   {
@@ -1482,7 +1482,7 @@ export function SupportScreen({
                   </div>
                   <div>
                     <h3 className={`text-sm font-black ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
-                      Property Genius Support
+                      KeyCollect Support
                     </h3>
                     <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                       ● {t('agentOnline')}
@@ -1510,8 +1510,8 @@ export function SupportScreen({
                     isLight ? 'bg-[#f0f4f0] text-[#0f1811]' : 'bg-[#152016] text-[#dce5da]'
                   }`}>
                     {language === 'he' 
-                      ? 'שלום! שמי שרה ממרכז התמיכה של Property Genius. כיצד אוכל לעזור לך היום בניהול התיק, השוכרים או הדוחות הפיננסיים?'
-                      : 'Hello! I am Sarah from Property Genius Support. How can I help you today with your properties, leases, or financial reports?'}
+                      ? 'שלום! שמי שרה ממרכז התמיכה של KeyCollect. כיצד אוכל לעזור לך היום בניהול התיק, השוכרים או הדוחות הפיננסיים?'
+                      : 'Hello! I am Sarah from KeyCollect Support. How can I help you today with your properties, leases, or financial reports?'}
                   </div>
                 </div>
 

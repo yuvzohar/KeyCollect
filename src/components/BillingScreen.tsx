@@ -715,7 +715,7 @@ export function BillingScreen({ onNavigate, userProfile, setUserProfile }: Billi
               <div>
                 <h3 className={`text-2xl font-black flex items-center gap-2 ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
                   <Crown className={isLight ? "text-[#129c47]" : "text-[#2ece72]"} size={24} />
-                  {isHe ? 'מנוי PropertyGenius PRO שלך' : 'Your PropertyGenius PRO License'}
+                  {isHe ? 'מנוי KeyCollect PRO שלך' : 'Your KeyCollect PRO License'}
                 </h3>
                 <p className={`text-xs mt-2 leading-relaxed ${isLight ? 'text-[#4a5a4c]' : 'text-[#869486]'}`}>
                   {isHe 
@@ -1024,7 +1024,7 @@ export function BillingScreen({ onNavigate, userProfile, setUserProfile }: Billi
                       {sessionUrl ? (isHe ? 'שער תשלום מאובטח' : 'Secure Checkout Link') : (isHe ? 'סימולטור Stripe מאושר' : 'Stripe Sandbox Mode')}
                     </span>
                     <h3 className="text-lg font-black text-white leading-tight mt-2">
-                      {isHe ? 'רכישת מנוי PropertyGenius PRO' : 'Checkout - PropertyGenius PRO'}
+                      {isHe ? 'רכישת מנוי KeyCollect PRO' : 'Checkout - KeyCollect PRO'}
                     </h3>
                     <p className={`text-xs ${isLight ? 'text-[#4a5a4c]' : 'text-[#869486]'}`}>
                       {isHe ? 'חיוב תחת תנאי שימוש מאובטחים' : 'Authorize subscription credentials safe check.'}
@@ -1414,7 +1414,7 @@ export function BillingScreen({ onNavigate, userProfile, setUserProfile }: Billi
               <p className="text-xs text-[#869486] font-medium leading-relaxed mb-6">
                 {isHe
                   ? 'אתה מחובר במצב אורח. כדי לשדרג לתוכנית PRO ולהישאר עם מנוי פעיל בחשבונך, יש להירשם או להתחבר.'
-                  : 'You are currently using PropertyGenius in Guest Mode. Upgrading to PropertyGenius PRO requires an account. Please sign up or log in to upgrade your subscription.'}
+                  : 'You are currently using KeyCollect in Guest Mode. Upgrading to KeyCollect PRO requires an account. Please sign up or log in to upgrade your subscription.'}
               </p>
               <div className="space-y-2.5">
                 <button

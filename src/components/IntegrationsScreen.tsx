@@ -822,13 +822,13 @@ export function IntegrationsScreen({
                           </div>
                           <p className="text-xs text-[#869486] leading-relaxed">
                             {language === 'he' 
-                              ? 'העתק את הקישור שלמטה והדבק אותו בהגדרות הייבוא של האתר השני כדי להציג את הזמנות PropertyGenius שם.' 
-                              : 'Copy this link and import it into the other website calendars dashboard to sync PropertyGenius reservations there.'}
+                              ? 'העתק את הקישור שלמטה והדבק אותו בהגדרות הייבוא של האתר השני כדי להציג את הזמנות KeyCollect שם.' 
+                              : 'Copy this link and import it into the other website calendars dashboard to sync KeyCollect reservations there.'}
                           </p>
                           
                           <div className="bg-[#121a14] border border-[#2ece72]/30 rounded-xl p-4 space-y-2">
                             <span className="text-[10px] font-black tracking-widest text-[#2ecc71] uppercase block">
-                              {language === 'he' ? 'כתובת לוח שנה של נכס זה' : 'PROPERTYGENIUS ICAL URL'}
+                              {language === 'he' ? 'כתובת לוח שנה של נכס זה' : 'KEYCOLLECT ICAL URL'}
                             </span>
                             <div className="flex items-center bg-[#0e150f] border border-[#2ece72]/30 rounded-xl p-2.5 gap-2">
                               <input 

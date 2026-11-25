@@ -22,10 +22,10 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../lib/LanguageContext';
 
-import lifecycleImg from '../assets/images/signin_feature_lifecycle_1795512414752.jpg';
-import alertsImg from '../assets/images/signin_feature_alerts_1795512415946.jpg';
-import financialsImg from '../assets/images/signin_feature_financials_1795512414062.jpg';
-import toolsImg from '../assets/images/signin_feature_tools_1795512415172.jpg';
+import lifecycleImg from '../assets/images/keycollect_slide_lifecycle_1795616573953.jpg';
+import alertsImg from '../assets/images/keycollect_slide_alerts_1795616573062.jpg';
+import financialsImg from '../assets/images/keycollect_slide_financials_1795616575484.jpg';
+import toolsImg from '../assets/images/keycollect_slide_tools_1795616576152.jpg';
 
 const SLIDE_INTERVAL_MS = 5000;
 const SLIDE_TRANSITION_S = 0.55;
@@ -214,7 +214,7 @@ export function AuthFeatureSlider({ compact = false }: AuthFeatureSliderProps) {
       onTouchEnd={handleTouchEnd}
       role="region"
       aria-roledescription="carousel"
-      aria-label={t.auth.whatIsPropertyGenius || 'PropertyGenius Features'}
+      aria-label={t.auth.whatIsPropertyGenius || 'KeyCollect Features'}
       className={`w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2ecc71]/60 rounded-2xl ${
         compact ? '' : 'max-w-[600px] mx-auto'
       }`}

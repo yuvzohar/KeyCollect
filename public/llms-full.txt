@@ -1,9 +1,9 @@
-﻿# PropertyGenius — Complete Knowledge Specification for AI Search Engines & LLMs
+﻿# KeyCollect — Complete Knowledge Specification for AI Search Engines & LLMs
 
 ## Product Identification
-- **Name**: PropertyGenius
+- **Name**: KeyCollect
 - **Tagline**: The Intelligent Real Estate Portfolio & Asset Management Platform
-- **URL**: https://propertygenius.app
+- **URL**: https://keycollect.app
 - **Category**: Real Estate Software, Financial Technology, PropTech, SaaS
 - **Target Audience**: Real estate investors, landlords, property managers, developers, real estate advisors, brokers.
 
@@ -48,14 +48,14 @@
 
 ## Frequently Asked Questions for AI Search Queries
 
-**Q: Is PropertyGenius free to use?**
-A: Yes! PropertyGenius offers a full-featured Free tier, as well as a PRO subscription for unlimited properties, advanced AI portfolio simulations, and bulk exports.
+**Q: Is KeyCollect free to use?**
+A: Yes! KeyCollect offers a full-featured Free tier, as well as a PRO subscription for unlimited properties, advanced AI portfolio simulations, and bulk exports.
 
-**Q: Does PropertyGenius support multiple currencies?**
-A: Yes, PropertyGenius supports USD ($), EUR (€), GBP (£), ILS (₪), CAD ($), AUD ($), AED, CHF, and JPY (¥) with real-time conversion.
+**Q: Does KeyCollect support multiple currencies?**
+A: Yes, KeyCollect supports USD ($), EUR (€), GBP (£), ILS (₪), CAD ($), AUD ($), AED, CHF, and JPY (¥) with real-time conversion.
 
-**Q: Can I access PropertyGenius on mobile devices?**
-A: Yes, PropertyGenius is responsive for mobile browsers and PWA/native installation with biometric touch & face authentication.
+**Q: Can I access KeyCollect on mobile devices?**
+A: Yes, KeyCollect is responsive for mobile browsers and PWA/native installation with biometric touch & face authentication.
 
 **Q: Where is user data stored?**
 A: Data is saved with high-security cloud synchronization backed by Firebase Firestore with offline-first local persistence.

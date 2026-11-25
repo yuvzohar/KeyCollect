@@ -419,7 +419,7 @@ export async function signInWithPopup(authObj: any, provider: any) {
     const isIframe = typeof window !== 'undefined' && window.self !== window.top;
     if (isIframe && (errorCode === 'auth/popup-blocked' || errorMessage.includes('popup-blocked'))) {
       const iframeErr: any = new Error(
-        "Popup sign-in blocked by browser iframe policy. Please open Property Genius in a new tab, or sign in below with your Email & Password."
+        "Popup sign-in blocked by browser iframe policy. Please open KeyCollect in a new tab, or sign in below with your Email & Password."
       );
       iframeErr.code = 'auth/iframe-popup-blocked';
       iframeErr.isIframeBlocked = true;

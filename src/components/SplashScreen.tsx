@@ -1,5 +1,5 @@
 import React from 'react';
-import { AppLogo } from './AppLogo';
+import { AppWordmark } from './AppLogo';
 import { useLanguage } from '../lib/LanguageContext';
 
 export function SplashScreen({ onEnter }: { onEnter: () => void }) {
@@ -17,13 +17,10 @@ export function SplashScreen({ onEnter }: { onEnter: () => void }) {
         <div className="max-w-sm w-full mx-auto space-y-5">
           {/* Logo Section */}
           <div className="flex flex-col items-center text-center select-none">
-            <div className="relative inline-block mb-3 select-none">
+            <div className="relative inline-flex items-center justify-center mb-3 select-none">
               <div className="absolute inset-0 bg-[#2ecc71]/15 rounded-3xl filter blur-xl scale-110 animate-pulse duration-[3000ms]"></div>
-              <AppLogo size={64} className="w-[64px] h-[64px]" />
+              <AppWordmark height={46} className="relative z-10" />
             </div>
-            <h1 className={`text-3xl font-black tracking-tight lowercase ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
-              Property<span className={isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'}>Genius</span>
-            </h1>
             <p className={`mt-1.5 text-sm font-semibold tracking-wide ${isLight ? 'text-[#465748]' : 'text-[#98a899]'}`}>
               {t.auth.tagline || 'Smart Property Management'}
             </p>
@@ -38,7 +35,7 @@ export function SplashScreen({ onEnter }: { onEnter: () => void }) {
             }`}>
               <div className={`w-4 h-4 border-2 border-t-transparent rounded-full animate-spin ${isLight ? 'border-[#129c47]' : 'border-[#2ecc71]'}`}></div>
               <span className="text-xs font-semibold tracking-wide">
-                {t.auth.loadingApp || 'Loading PropertyGenius...'}
+                {t.auth.loadingApp || 'Loading KeyCollect...'}
               </span>
             </div>
           </div>

@@ -19,11 +19,11 @@ interface MobileAppNotificationBannerProps {
 }
 
 const mobileNotifTranslations: Record<string, string> = {
-  en: 'PropertyGenius is also available to download on your mobile device!',
-  he: 'PropertyGenius זמינה להורדה גם במכשיר הנייד שלך!',
-  ru: 'PropertyGenius также доступно для скачивания на мобильном устройстве!',
-  fr: 'PropertyGenius est également disponible en téléchargement sur votre appareil mobile !',
-  zh: 'PropertyGenius 现已支持在移动设备上下载使用！'
+  en: 'KeyCollect is also available to download on your mobile device!',
+  he: 'KeyCollect זמינה להורדה גם במכשיר הנייד שלך!',
+  ru: 'KeyCollect также доступно для скачивания на мобильном устройстве!',
+  fr: 'KeyCollect est également disponible en téléchargement sur votre appareil mobile !',
+  zh: 'KeyCollect 现已支持在移动设备上下载使用！'
 };
 
 export function MobileAppNotificationBanner({
@@ -159,27 +159,22 @@ export function MobileAppNotificationBanner({
           <div className="w-full max-w-7xl mx-auto px-3 sm:px-4 py-2 sm:py-2.5 grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-4">
             {/* Start side (Right in RTL, Left in LTR): App Icon + Logo */}
             <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
-              {/* App Icon (favicon) */}
-              <div className="flex-shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/20 p-0.5 flex items-center justify-center shadow-sm">
+              {/* App Icon (KeyCollect mark) */}
+              <div className="flex-shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/20 p-1 flex items-center justify-center shadow-sm">
                 <img
-                  src="/favicon.png"
-                  alt="PropertyGenius Icon"
-                  className="w-full h-full object-contain rounded-full"
+                  src="/assets/aistudio/app-icon_91392580.png"
+                  alt="KeyCollect Icon"
+                  className="w-full h-full object-contain"
                   onError={(e) => {
                     e.currentTarget.src = '/favicon.svg';
                   }}
                 />
               </div>
 
-              {/* Logo */}
-              <img
-                src="/logo.svg"
-                alt="PropertyGenius Logo"
-                className="h-3.5 sm:h-4 md:h-5 w-auto object-contain shrink-0"
-                onError={(e) => {
-                  e.currentTarget.src = '/logo.png';
-                }}
-              />
+              {/* KeyCollect wordmark (white on gradient banner) */}
+              <span className="font-black text-sm sm:text-base tracking-tight text-white">
+                Key<span className="text-[#a8f5b8]">Collect</span>
+              </span>
             </div>
 
             {/* Center: Description text */}

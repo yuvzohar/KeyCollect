@@ -54,7 +54,7 @@ import { getPredefinedCategoryLabel, PREDEFINED_PROFESSIONS_LIST, getPredefinedP
 import { checkIsPremiumActive, checkIsPaidPremiumActive, getTrialStatus, getContactConnectedProperties, getTenantPayments, deduplicateTenants, getPropertyNetIncome, getBillOccurrences, getNextPaymentDate } from '../utils/tenantHelpers';
 import { useSevenDaysTrial } from '../lib/remoteConfig';
 import { GOOGLE_MAPS_API_KEY, hasValidMapsKey, PROPERTY_COLORS, PropertyMarkers, PropertyMap, PreviewMap, PropertyMarker, MapSetupSplash } from './PropertyMapMarkers';
-import { AppLogo } from './AppLogo';
+import { AppLogo, AppWordmark } from './AppLogo';
 import { SplashScreen } from './SplashScreen';
 import { AboutScreen } from './AboutScreen';
 import { LanguageSettingsScreen } from './LanguageSettingsScreen';
@@ -2340,9 +2340,8 @@ function Dashboard({
             </div>
           </button>
 
-          <h1 className="text-xl font-bold tracking-tight">
-            <span className={isLight ? 'text-[#0f1811]' : 'text-white'}>Property</span>
-            <span className={isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'}>Genius</span>
+          <h1 className="flex items-center justify-center">
+            <AppWordmark height={24} />
           </h1>
 
           <button 

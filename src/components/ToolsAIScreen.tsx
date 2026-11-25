@@ -251,12 +251,12 @@ function ToolsAIScreen({
   const getWelcomeMessage = (lang: string) => {
     const l = (lang === 'he' || lang === 'en' || lang === 'ru' || lang === 'fr' || lang === 'zh' || lang === 'ar') ? lang : 'en';
     const welcomeMap: Record<string, string> = {
-      en: "Hello! I'm your PropertyGenius AI Assistant. Ask me about your properties, tenants, tasks, expenses, or workflows- or ask me to create anything you need.",
+      en: "Hello! I'm your KeyCollect AI Assistant. Ask me about your properties, tenants, tasks, expenses, or workflows- or ask me to create anything you need.",
       he: 'שלום! אני עוזר ה-AI שלך. שאל אותי שאלות על הנכסים, הדיירים או התהליכים שלך באפליקציה!',
-      ru: 'Здравствуйте! Я ваш ИИ-помощник PropertyGenius. Задайте мне вопросы о вашей недвижимости, арендаторах или рабочих процессах!',
-      fr: 'Bonjour ! Je suis votre assistant IA PropertyGenius. Posez-moi des questions sur vos propriétés, locataires ou flux de travail !',
-      zh: "您好！我是您的 PropertyGenius AI 助手。向我提问关于您的资产、租户或工作流程的问题！",
-      ar: "مرحباً! أنا مساعد الذكاء الاصطناعي في PropertyGenius. اسألني عن عقاراتك أو مستأجريك أو مهامك أو مصاريفك أو اطلب مني إنشاء أي شيء تحتاجه."
+      ru: 'Здравствуйте! Я ваш ИИ-помощник KeyCollect. Задайте мне вопросы о вашей недвижимости, арендаторах или рабочих процессах!',
+      fr: 'Bonjour ! Je suis votre assistant IA KeyCollect. Posez-moi des questions sur vos propriétés, locataires ou flux de travail !',
+      zh: "您好！我是您的 KeyCollect AI 助手。向我提问关于您的资产、租户或工作流程的问题！",
+      ar: "مرحباً! أنا مساعد الذكاء الاصطناعي في KeyCollect. اسألني عن عقاراتك أو مستأجريك أو مهامك أو مصاريفك أو اطلب مني إنشاء أي شيء تحتاجه."
     };
     return welcomeMap[l] || welcomeMap.en;
   };
