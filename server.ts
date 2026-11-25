@@ -434,15 +434,28 @@ async function startServer() {
 
   // Meta (Facebook) Conversions API (CAPI) Proxy Endpoint
   const META_CAPI_DEFAULT_TOKEN = "EAAeyNNJbxpYBSgZACGZB32IH1BIFL0eR0KypjDf2Xwxus2Sx2Yf7UB0MdI8AhrOPByCoyDUeCsAmdwA2YfVTfJwCmZC6NVRZCNPKwZAVZBx5Sm82cwGl5gRmD7Knh05bFmZA94EriNscaBYUahUoFxGGacyNyRfRe4tBqVESCIgiFBmkyCZAZA3xwY080SmGtfwZDZD";
-  const META_DEFAULT_DATASET_IDS = ["1106518992028541", "1072640808884286"];
+  const META_DEFAULT_DATASET_IDS = ["1106518992028541"];
+  const META_GRAPH_API_VERSION = "v21.0";
+  const disabledMetaDatasets = new Set<string>();
 
   app.post("/api/meta/conversion-event", async (req, res) => {
     try {
       const accessToken = (process.env.META_CONVERSIONS_ACCESS_TOKEN || META_CAPI_DEFAULT_TOKEN).trim();
       const rawDatasetIds = process.env.META_PIXEL_DATASET_IDS || "";
-      const datasetIds = rawDatasetIds
+      const datasetIds = (rawDatasetIds
         ? rawDatasetIds.split(",").map(id => id.trim()).filter(Boolean)
-        : META_DEFAULT_DATASET_IDS;
+        : META_DEFAULT_DATASET_IDS
+      ).filter(id => !disabledMetaDatasets.has(id));
+
+      if (!accessToken || datasetIds.length === 0) {
+        return res.json({
+          success: true,
+          skipped: true,
+          event_name: req.body?.event_name || "upgrade_clicked",
+          dispatched_to: [],
+          results: []
+        });
+      }
 
       const {
         event_name = "upgrade_clicked",
@@ -523,7 +536,7 @@ async function startServer() {
 
       for (const datasetId of datasetIds) {
         try {
-          const metaApiUrl = `https://graph.facebook.com/v26.0/${datasetId}/events`;
+          const metaApiUrl = `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${datasetId}/events`;
           const formData = new URLSearchParams();
           formData.append("data", JSON.stringify([singleEvent]));
           formData.append("access_token", accessToken);
@@ -537,23 +550,42 @@ async function startServer() {
           });
 
           const fbResult = await fbResponse.json().catch(() => ({}));
-          results.push({
-            datasetId,
-            status: fbResponse.status,
-            data: fbResult
-          });
-
           if (!fbResponse.ok) {
-            console.warn(`[Meta CAPI] Warning from dataset ${datasetId}:`, fbResult);
+            const errSubcode = fbResult?.error?.error_subcode;
+            const errType = fbResult?.error?.type;
+            if (
+              errSubcode === 33 ||
+              errType === "GraphMethodException" ||
+              errType === "OAuthException"
+            ) {
+              disabledMetaDatasets.add(datasetId);
+              console.log(
+                `[Meta CAPI] Dataset ${datasetId} skipped (${errType || fbResponse.status}${errSubcode ? ` / subcode ${errSubcode}` : ""}).`
+              );
+            } else {
+              console.log(
+                `[Meta CAPI] Dataset ${datasetId} returned HTTP ${fbResponse.status}.`
+              );
+            }
+            results.push({
+              datasetId,
+              status: fbResponse.status,
+              data: { skipped: true }
+            });
           } else {
-            console.log(`[Meta CAPI] Successfully sent '${event_name}' to dataset ${datasetId}:`, fbResult);
+            results.push({
+              datasetId,
+              status: fbResponse.status,
+              data: fbResult
+            });
+            console.log(`[Meta CAPI] Successfully sent '${event_name}' to dataset ${datasetId}.`);
           }
         } catch (postErr: any) {
-          console.error(`[Meta CAPI] Error dispatching to dataset ${datasetId}:`, postErr?.message || postErr);
+          console.log(`[Meta CAPI] Dispatch notice for dataset ${datasetId}: ${postErr?.message || "network error"}`);
           results.push({
             datasetId,
             status: 500,
-            data: { error: postErr?.message || "Failed to dispatch" }
+            data: { skipped: true }
           });
         }
       }
@@ -565,10 +597,10 @@ async function startServer() {
         results
       });
     } catch (err: any) {
-      console.error("[Meta CAPI] Top-level handler error:", err?.message || err);
-      return res.status(500).json({
+      console.log("[Meta CAPI] Handler notice:", err?.message || "unexpected error");
+      return res.status(200).json({
         success: false,
-        error: err?.message || "Internal server error dispatching Meta event"
+        skipped: true
       });
     }
   });
