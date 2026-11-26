@@ -253,7 +253,57 @@ function OnboardingMapMarker({
 /**
  * Helper inside APIProvider/Map context for reverse geocoding current location.
  */
-function GeolocationController({
+function runBrowserGeolocation({
+  geocodingLib,
+  onResult,
+  onError,
+  copy,
+}: {
+  geocodingLib: google.maps.GeocodingLibrary | null;
+  onResult: (address: string, coords: google.maps.LatLngLiteral) => void;
+  onError: (msg: string) => void;
+  copy: ReturnType<typeof getOnboardingCopy>;
+}) {
+  if (!navigator.geolocation) {
+    onError(copy.geolocationUnsupported);
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const coords = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+      };
+      if (geocodingLib && geocodingLib.Geocoder) {
+        try {
+          const geocoder = new geocodingLib.Geocoder();
+          geocoder.geocode({ location: coords }, (results: any, status: string) => {
+            if (status === 'OK' && results?.[0]?.formatted_address) {
+              onResult(results[0].formatted_address, coords);
+            } else {
+              onResult(`${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`, coords);
+            }
+          });
+        } catch {
+          onResult(`${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`, coords);
+        }
+      } else {
+        onResult(`${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`, coords);
+      }
+    },
+    (err) => {
+      if (err.code === err.PERMISSION_DENIED) {
+        onError(copy.geolocationDenied);
+      } else {
+        onError(copy.geolocationFailed);
+      }
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  );
+}
+
+function MapsGeolocationController({
   triggerId,
   onResult,
   onError,
@@ -264,48 +314,42 @@ function GeolocationController({
   onError: (msg: string) => void;
   copy: ReturnType<typeof getOnboardingCopy>;
 }) {
-  const geocodingLib = hasValidMapsKey ? useMapsLibrary('geocoding') : null;
+  const geocodingLib = useMapsLibrary('geocoding');
+  const geocodingLibRef = useRef<google.maps.GeocodingLibrary | null>(geocodingLib);
+  geocodingLibRef.current = geocodingLib;
 
   useEffect(() => {
     if (triggerId === 0) return;
+    runBrowserGeolocation({
+      geocodingLib: geocodingLibRef.current,
+      onResult,
+      onError,
+      copy,
+    });
+  }, [triggerId]);
 
-    if (!navigator.geolocation) {
-      onError(copy.geolocationUnsupported);
-      return;
-    }
+  return null;
+}
 
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const coords = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        };
-        if (geocodingLib && geocodingLib.Geocoder) {
-          try {
-            const geocoder = new geocodingLib.Geocoder();
-            geocoder.geocode({ location: coords }, (results: any, status: string) => {
-              if (status === 'OK' && results?.[0]?.formatted_address) {
-                onResult(results[0].formatted_address, coords);
-              } else {
-                onResult(`${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`, coords);
-              }
-            });
-          } catch {
-            onResult(`${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`, coords);
-          }
-        } else {
-          onResult(`${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`, coords);
-        }
-      },
-      (err) => {
-        if (err.code === err.PERMISSION_DENIED) {
-          onError(copy.geolocationDenied);
-        } else {
-          onError(copy.geolocationFailed);
-        }
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
+function FallbackGeolocationController({
+  triggerId,
+  onResult,
+  onError,
+  copy,
+}: {
+  triggerId: number;
+  onResult: (address: string, coords: google.maps.LatLngLiteral) => void;
+  onError: (msg: string) => void;
+  copy: ReturnType<typeof getOnboardingCopy>;
+}) {
+  useEffect(() => {
+    if (triggerId === 0) return;
+    runBrowserGeolocation({
+      geocodingLib: null,
+      onResult,
+      onError,
+      copy,
+    });
   }, [triggerId]);
 
   return null;
@@ -1210,9 +1254,23 @@ export function SignUpOnboardingWizard({
       dir={isRTL ? 'rtl' : 'ltr'}
       className={`h-full min-h-screen w-full overflow-y-auto overflow-x-hidden flex flex-col font-sans transition-colors ${pageBg}`}
     >
-      {/* Hidden Geolocation controller inside APIProvider context */}
-      {hasValidMapsKey && (
-        <GeolocationController
+      {/* Hidden Geolocation controller (always active even if Maps JS library is unavailable) */}
+      {hasValidMapsKey ? (
+        <MapsGeolocationController
+          triggerId={geoTriggerId}
+          copy={copy}
+          onResult={(resolvedAddr, coords) => {
+            setAddress(resolvedAddr);
+            setDirectCoords(coords);
+            setIsLocating(false);
+          }}
+          onError={(errMsg) => {
+            setGeoError(errMsg);
+            setIsLocating(false);
+          }}
+        />
+      ) : (
+        <FallbackGeolocationController
           triggerId={geoTriggerId}
           copy={copy}
           onResult={(resolvedAddr, coords) => {
@@ -3311,7 +3369,7 @@ export function SignUpOnboardingWizard({
                   <Map
                     defaultCenter={{ lat: 32.0853, lng: 34.7818 }}
                     defaultZoom={3}
-                    mapId="ONBOARDING_PREVIEW_MAP"
+                    mapId="DEMO_MAP_ID"
                     internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
                     disableDefaultUI
                     className="w-full h-full"

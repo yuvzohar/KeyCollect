@@ -1,0 +1,76 @@
+# Firebase App Hosting configuration
+# Firebase App Hosting reads this file on every GitHub rollout and applies these
+# environment variables and Google Cloud Secret Manager bindings to both the
+# Cloud Build step (BUILD) and the Cloud Run service (RUNTIME).
+#
+# Important: After creating a secret manually in Google Cloud Secret Manager,
+# grant your App Hosting backend access to it once:
+#   firebase apphosting:secrets:grantaccess VITE_GOOGLE_MAPS_PLATFORM_KEY \
+#     --backend=keycollect-aistudio --project=gen-lang-client-0185361582
+
+runConfig:
+  minInstances: 0
+  maxInstances: 10
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 1024
+
+env:
+  # Google Maps Platform API key (needed at BUILD for Vite and RUNTIME for Express)
+  - variable: VITE_GOOGLE_MAPS_PLATFORM_KEY
+    secret: VITE_GOOGLE_MAPS_PLATFORM_KEY
+    availability:
+      - BUILD
+      - RUNTIME
+
+  # Optional: uncomment any additional secrets once created in Google Cloud Secret
+  # Manager and granted access via `firebase apphosting:secrets:grantaccess`:
+  # - variable: GEMINI_API_KEY
+  #   secret: GEMINI_API_KEY
+  #   availability:
+  #     - BUILD
+  #     - RUNTIME
+  # - variable: STRIPE_SECRET_KEY
+  #   secret: STRIPE_SECRET_KEY
+  #   availability:
+  #     - RUNTIME
+  # - variable: STRIPE_PUBLISHABLE_KEY
+  #   secret: STRIPE_PUBLISHABLE_KEY
+  #   availability:
+  #     - RUNTIME
+  # - variable: STRIPE_WEBHOOK_SECRET
+  #   secret: STRIPE_WEBHOOK_SECRET
+  #   availability:
+  #     - RUNTIME
+  # - variable: STRIPE_ENV
+  #   value: LIVE
+  #   availability:
+  #     - RUNTIME
+  # - variable: RESEND_API_KEY
+  #   secret: RESEND_API_KEY
+  #   availability:
+  #     - RUNTIME
+  # - variable: RESEND_FROM_EMAIL
+  #   secret: RESEND_FROM_EMAIL
+  #   availability:
+  #     - RUNTIME
+  # - variable: HUBSPOT_ACCESS_TOKEN
+  #   secret: HUBSPOT_ACCESS_TOKEN
+  #   availability:
+  #     - RUNTIME
+  # - variable: HUBSPOT_API_KEY
+  #   secret: HUBSPOT_API_KEY
+  #   availability:
+  #     - RUNTIME
+  # - variable: CLICKUP_API_TOKEN
+  #   secret: CLICKUP_API_TOKEN
+  #   availability:
+  #     - RUNTIME
+  # - variable: CLICKUP_LIST_ID
+  #   secret: CLICKUP_LIST_ID
+  #   availability:
+  #     - RUNTIME
+  # - variable: SERP_API_KEY
+  #   secret: SERP_API_KEY
+  #   availability:
+  #     - RUNTIME

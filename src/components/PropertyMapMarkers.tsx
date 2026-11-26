@@ -3,7 +3,17 @@ import { useMap, useMapsLibrary, AdvancedMarker, Pin, useAdvancedMarkerRef } fro
 import { AlertCircle, Navigation2 } from 'lucide-react';
 import { Property } from '../types';
 
-export const GOOGLE_MAPS_API_KEY = (typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_GOOGLE_MAPS_PLATFORM_KEY || import.meta.env.VITE_GOOGLE_MAPS_API_KEY) : '') || '';
+const buildTimeMapsKey =
+  (typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.VITE_GOOGLE_MAPS_PLATFORM_KEY || import.meta.env.VITE_GOOGLE_MAPS_API_KEY
+    : '') || '';
+
+const runtimeInjectedMapsKey =
+  (typeof window !== 'undefined' &&
+    (window as any).__KEYCOLLECT_RUNTIME_CONFIG__?.GOOGLE_MAPS_API_KEY) ||
+  '';
+
+export const GOOGLE_MAPS_API_KEY = (buildTimeMapsKey || runtimeInjectedMapsKey).trim();
 export const hasValidMapsKey = (
   Boolean(GOOGLE_MAPS_API_KEY) && 
   GOOGLE_MAPS_API_KEY !== 'YOUR_API_KEY' && 

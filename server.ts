@@ -6431,7 +6431,33 @@ Which area would you like to explore further? Let me know if you need specific m
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
+    const indexHtmlPath = path.join(distPath, "index.html");
+    const rawIndexHtml = fs.existsSync(indexHtmlPath)
+      ? fs.readFileSync(indexHtmlPath, "utf8")
+      : "";
+
+    const renderProductionIndex = () => {
+      const runtimeMapsKey = (
+        process.env.VITE_GOOGLE_MAPS_PLATFORM_KEY ||
+        process.env.VITE_GOOGLE_MAPS_API_KEY ||
+        process.env.GOOGLE_MAPS_PLATFORM_KEY ||
+        process.env.MAPS_API_KEY ||
+        ""
+      ).trim();
+
+      const runtimeConfig = {
+        GOOGLE_MAPS_API_KEY: runtimeMapsKey,
+      };
+      const serialized = JSON.stringify(runtimeConfig).replace(/</g, "\\u003c");
+      const injection = `<script>window.__KEYCOLLECT_RUNTIME_CONFIG__=${serialized};</script>`;
+      if (rawIndexHtml.includes("</head>")) {
+        return rawIndexHtml.replace("</head>", `${injection}</head>`);
+      }
+      return `${injection}${rawIndexHtml}`;
+    };
+
     app.use(express.static(distPath, {
+      index: false,
       etag: true,
       lastModified: true,
       setHeaders: (res, filePath) => {
@@ -6451,7 +6477,11 @@ Which area would you like to explore further? Let me know if you need specific m
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
       res.setHeader("Surrogate-Control", "no-store");
-      res.sendFile(path.join(distPath, "index.html"));
+      if (rawIndexHtml) {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.send(renderProductionIndex());
+      }
+      res.sendFile(indexHtmlPath);
     });
   }
 
