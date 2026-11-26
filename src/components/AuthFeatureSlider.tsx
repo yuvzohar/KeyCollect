@@ -21,6 +21,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { useLanguage } from '../lib/LanguageContext';
+import { PropertyLifecycleConstellation } from './PropertyLifecycleConstellation';
 
 import lifecycleImg from '../assets/images/keycollect_slide_lifecycle_1795616573953.jpg';
 import alertsImg from '../assets/images/keycollect_slide_alerts_1795616573062.jpg';
@@ -28,6 +29,7 @@ import financialsImg from '../assets/images/keycollect_slide_financials_17956165
 import toolsImg from '../assets/images/keycollect_slide_tools_1795616576152.jpg';
 
 const SLIDE_INTERVAL_MS = 5000;
+const FIRST_SLIDE_TOTAL_MS = SLIDE_INTERVAL_MS * 2;
 const SLIDE_TRANSITION_S = 0.55;
 
 interface SlideMediaConfig {
@@ -122,6 +124,7 @@ export function AuthFeatureSlider({ compact = false }: AuthFeatureSliderProps) {
       : FALLBACK_SLIDES;
 
   const [[activeIndex, direction], setSlideState] = useState<[number, number]>([0, 1]);
+  const [firstSlidePhase, setFirstSlidePhase] = useState<'constellation' | 'image'>('constellation');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const touchStartXRef = useRef<number | null>(null);
 
@@ -138,19 +141,34 @@ export function AuthFeatureSlider({ compact = false }: AuthFeatureSliderProps) {
   );
 
   const goToIndex = useCallback((targetIndex: number) => {
+    if (targetIndex === 0) {
+      setFirstSlidePhase('constellation');
+    }
     setSlideState(([prev]) => {
       if (targetIndex === prev) return [prev, 1];
       return [targetIndex, targetIndex > prev ? 1 : -1];
     });
   }, []);
 
-  // Auto-advance every 3 seconds; resets cleanly whenever activeIndex changes (including manual navigation)
+  // Always start Slide #1 on the interactive 3D nodes constellation whenever returning to it
+  useEffect(() => {
+    if (activeIndex === 0) {
+      setFirstSlidePhase('constellation');
+    }
+  }, [activeIndex]);
+
+  // Slide #1 runs 10s total: 5s interactive 3D nodes constellation -> slide media only -> 5s original image.
+  // Slides #2-#4 run 5s each as before.
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      paginate(1);
+      if (activeIndex === 0 && firstSlidePhase === 'constellation') {
+        setFirstSlidePhase('image');
+      } else {
+        paginate(1);
+      }
     }, SLIDE_INTERVAL_MS);
     return () => window.clearTimeout(timer);
-  }, [activeIndex, paginate]);
+  }, [activeIndex, firstSlidePhase, paginate]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -248,15 +266,88 @@ export function AuthFeatureSlider({ compact = false }: AuthFeatureSliderProps) {
               </h2>
             </div>
 
-            {/* 2. Feature Image Showcase */}
+            {/* 2. Feature Image / 3D Nodes Animation Showcase */}
             <div
               className={`relative w-full aspect-[16/9] rounded-2xl overflow-hidden border transition-colors ${
                 isLight
-                  ? 'bg-[#e1eee3] border-[#c8dacb] shadow-[0_12px_32px_-8px_rgba(18,60,30,0.14)]'
-                  : 'bg-[#142017] border-[#263829] shadow-[0_18px_40px_-10px_rgba(0,0,0,0.55)]'
+                  ? 'bg-[#eaf4ec] border-[#c8dacb] shadow-[0_12px_32px_-8px_rgba(18,60,30,0.14)]'
+                  : 'bg-[#111a13] border-[#263829] shadow-[0_18px_40px_-10px_rgba(0,0,0,0.55)]'
               }`}
             >
-              {!hasImageError ? (
+              {activeIndex === 0 ? (
+                <AnimatePresence
+                  mode="sync"
+                  initial={false}
+                  custom={{ dir: 1, rtl: isRTL, reduced: Boolean(prefersReducedMotion) }}
+                >
+                  {firstSlidePhase === 'constellation' ? (
+                    <motion.div
+                      key="lifecycle-constellation"
+                      custom={{ dir: 1, rtl: isRTL, reduced: Boolean(prefersReducedMotion) }}
+                      variants={slideVariants}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      transition={{
+                        duration: SLIDE_TRANSITION_S,
+                        ease: [0.25, 0.85, 0.3, 1],
+                      }}
+                      className="absolute inset-0 w-full h-full"
+                    >
+                      <PropertyLifecycleConstellation theme={theme} className="w-full h-full" />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key="lifecycle-image"
+                      custom={{ dir: 1, rtl: isRTL, reduced: Boolean(prefersReducedMotion) }}
+                      variants={slideVariants}
+                      initial="enter"
+                      animate="center"
+                      exit="exit"
+                      transition={{
+                        duration: SLIDE_TRANSITION_S,
+                        ease: [0.25, 0.85, 0.3, 1],
+                      }}
+                      className="absolute inset-0 w-full h-full"
+                    >
+                      {!hasImageError ? (
+                        <img
+                          src={currentMedia.image}
+                          alt={currentSlide.title}
+                          referrerPolicy="no-referrer"
+                          loading="eager"
+                          onError={() =>
+                            setFailedImages((prev) => ({ ...prev, [currentMedia.id]: true }))
+                          }
+                          className="w-full h-full object-cover select-none"
+                          draggable={false}
+                        />
+                      ) : (
+                        <div
+                          className={`w-full h-full flex flex-col items-center justify-center p-6 text-center gap-3 ${
+                            isLight
+                              ? 'bg-gradient-to-br from-[#dcf0e1] to-[#c4e3cc] text-[#0f1811]'
+                              : 'bg-gradient-to-br from-[#16281b] to-[#0e1911] text-[#eef3ee]'
+                          }`}
+                        >
+                          <div
+                            className={`w-12 h-12 rounded-xl flex items-center justify-center border ${
+                              isLight
+                                ? 'bg-white border-[#c8dacb] text-[#129c47]'
+                                : 'bg-[#1c2e20] border-[#2c4431] text-[#2ecc71]'
+                            }`}
+                          >
+                            <Building2 size={24} />
+                          </div>
+                          <p className="text-sm font-bold max-w-xs [text-wrap:balance]">
+                            {currentSlide.title}
+                          </p>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              ) : !hasImageError ? (
                 <img
                   src={currentMedia.image}
                   alt={currentSlide.title}
@@ -363,7 +454,7 @@ export function AuthFeatureSlider({ compact = false }: AuthFeatureSliderProps) {
                     initial={{ scaleX: 0 }}
                     animate={{ scaleX: 1 }}
                     transition={{
-                      duration: SLIDE_INTERVAL_MS / 1000,
+                      duration: (activeIndex === 0 ? FIRST_SLIDE_TOTAL_MS : SLIDE_INTERVAL_MS) / 1000,
                       ease: 'linear',
                     }}
                     style={{

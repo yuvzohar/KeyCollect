@@ -786,7 +786,7 @@ export function AuthScreen({
             >
               <span>{mode === 'login' ? t.auth.noAccount : t.auth.hasAccount}</span>
               <span className={`font-extrabold underline-offset-4 hover:underline ${isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'}`}>
-                {mode === 'login' ? t.auth.signup : t.auth.login}
+                {mode === 'login' ? t.auth.createAccount : t.auth.login}
               </span>
             </button>
           </div>

@@ -86,6 +86,7 @@ import { CurrencyFlag } from './LegacyHelpers';
 import { GoogleIcon, AppleIcon } from './SocialIcons';
 import { hasValidMapsKey } from './PropertyMapMarkers';
 import { FloorPlan3DViewer } from './FloorPlan3DViewer';
+import { PropertyLifecycleConstellation } from './PropertyLifecycleConstellation';
 
 const LANGUAGE_OPTIONS: { code: Language; short: string; native: string }[] = [
   { code: 'en', short: 'EN', native: 'English' },
@@ -3326,13 +3327,14 @@ export function SignUpOnboardingWizard({
           </div>
         </section>
 
-        {/* RIGHT HALF: LIVE GRADUAL PREVIEW PANEL (Matches Sign-In 2-Section Split Styling) */}
+        {/* RIGHT HALF: 3D LIFECYCLE CONSTELLATION ↔ LIVE PROPERTY BUILDER PANEL (3D Flip Transition) */}
         <aside
-          className={`w-full relative overflow-hidden px-5 sm:px-8 lg:px-10 xl:px-14 py-6 lg:py-10 border-t lg:border-t-0 lg:border-s ${
+          className={`w-full relative overflow-hidden border-t lg:border-t-0 lg:border-s flex flex-col ${
             isLight
               ? 'bg-[#eaf4ec] border-[#cfe0d2]'
               : 'bg-[#111a13] border-[#212e23]'
           }`}
+          style={{ perspective: 1600 }}
         >
           {/* Subtle Green Ambient Glow matching Sign-In split panel */}
           <div
@@ -3348,21 +3350,54 @@ export function SignUpOnboardingWizard({
             }`}
           />
 
-          <div className="relative z-10 w-full max-w-[620px] mx-auto space-y-5">
-            {/* Invisible desktop heading spacer matching left heading so top of Map card aligns 1:1 with top of left wizard card */}
-            {!isCompletedView && (
-              <div
-                aria-hidden="true"
-                className="hidden lg:block invisible select-none pointer-events-none"
+          <AnimatePresence mode="wait" initial={false}>
+            {!(
+              name.trim().length > 0 ||
+              address.trim().length > 0 ||
+              Boolean(image) ||
+              propSubStep > 1 ||
+              mainStep > 1 ||
+              isCompletedView
+            ) ? (
+              <motion.div
+                key="lifecycle-constellation"
+                initial={{ rotateY: -90, opacity: 0, scale: 0.96 }}
+                animate={{ rotateY: 0, opacity: 1, scale: 1 }}
+                exit={{ rotateY: 90, opacity: 0, scale: 0.96 }}
+                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                style={{ transformStyle: 'preserve-3d', backfaceVisibility: 'hidden' }}
+                className="relative z-10 w-full flex-1 flex items-center justify-center min-h-[380px] sm:min-h-[440px] lg:min-h-[620px] p-2 sm:p-4"
               >
-                <div className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  {activeStepHeading}
-                </div>
-                <p className="text-sm mt-1.5">{activeStepSubheading}</p>
-              </div>
-            )}
+                <PropertyLifecycleConstellation
+                  theme={theme}
+                  className="w-full h-[380px] sm:h-[440px] lg:h-[calc(100vh-110px)] lg:min-h-[600px]"
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="property-builder-panel"
+                initial={{ rotateY: 90, opacity: 0, scale: 0.96 }}
+                animate={{ rotateY: 0, opacity: 1, scale: 1 }}
+                exit={{ rotateY: -90, opacity: 0, scale: 0.96 }}
+                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                style={{ transformStyle: 'preserve-3d', backfaceVisibility: 'hidden' }}
+                className="relative z-10 w-full px-5 sm:px-8 lg:px-10 xl:px-14 py-6 lg:py-10"
+              >
+                <div className="w-full max-w-[620px] mx-auto space-y-5">
+                  {/* Invisible desktop heading spacer matching left heading so top of Map card aligns 1:1 with top of left wizard card */}
+                  {!isCompletedView && (
+                    <div
+                      aria-hidden="true"
+                      className="hidden lg:block invisible select-none pointer-events-none"
+                    >
+                      <div className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                        {activeStepHeading}
+                      </div>
+                      <p className="text-sm mt-1.5">{activeStepSubheading}</p>
+                    </div>
+                  )}
 
-            <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
+                  <div className={`rounded-3xl border overflow-hidden ${cardBg}`}>
               {/* Top: Google Map Widget */}
               <div className="relative h-60 sm:h-72 w-full">
                 {hasValidMapsKey ? (
@@ -3729,6 +3764,9 @@ export function SignUpOnboardingWizard({
               </div>
             </div>
           </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </aside>
       </main>
     </div>
