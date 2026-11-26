@@ -20,7 +20,7 @@ interface WordCluster {
   words: string[];
 }
 
-// 100 property lifecycle terms organized into 5 thematic radial clusters
+// Property lifecycle terms organized into 5 thematic radial clusters
 const LIFECYCLE_CLUSTERS: WordCluster[] = [
   {
     id: 0,
@@ -41,6 +41,7 @@ const LIFECYCLE_CLUSTERS: WordCluster[] = [
       'Acquisition',
       'Purchase',
       'Mortgage',
+      'Loan',
       'Financing',
       'Negotiation',
       'Contract',
@@ -52,7 +53,7 @@ const LIFECYCLE_CLUSTERS: WordCluster[] = [
   },
   {
     id: 1,
-    // Renovation & Construction (matches KeyCollect WORK gold-amber)
+    // Design, Renovation & Construction (matches KeyCollect WORK gold-amber)
     darkColor: '#FBBF24',
     lightColor: '#B45309',
     words: [
@@ -63,24 +64,23 @@ const LIFECYCLE_CLUSTERS: WordCluster[] = [
       'Architecture',
       'Engineering',
       'Design',
+      'Floor Plans',
       'Interior',
       'Flooring',
-      'Painting',
-      'Plumbing',
-      'Electrical',
-      'Roofing',
       'Landscaping',
       'Materials',
       'Furniture',
       'Equipment',
       'Contractor',
-      'Maintenance',
+      'Professionals',
+      'Services',
+      'Milestones',
       'Completion',
     ],
   },
   {
     id: 2,
-    // Management & Operations (deep forest green — distinctly darker than the bright KeyCollect logo green)
+    // Management, Finance & Operations (deep forest green — distinctly darker than the bright KeyCollect logo green)
     darkColor: '#1E8449',
     lightColor: '#14532D',
     words: [
@@ -90,12 +90,20 @@ const LIFECYCLE_CLUSTERS: WordCluster[] = [
       'Scheduling',
       'Tasks',
       'Reminders',
+      'Alerts',
       'Expenses',
+      'Revenue',
       'Income',
+      'Cash Flow',
+      'Taxes',
+      'Bills',
+      'Profit & Loss',
+      'Financial',
       'Budgeting',
       'Accounting',
       'Reporting',
       'Analytics',
+      'Statistics',
       'Performance',
       'Profitability',
       'Insurance',
@@ -108,7 +116,7 @@ const LIFECYCLE_CLUSTERS: WordCluster[] = [
   },
   {
     id: 3,
-    // Rental & Hospitality (deep dark spruce-teal — cleanly separated from logo green)
+    // Rental, Hospitality & Accommodation (deep dark spruce-teal — cleanly separated from logo green)
     darkColor: '#1D8A7A',
     lightColor: '#134E4A',
     words: [
@@ -120,6 +128,9 @@ const LIFECYCLE_CLUSTERS: WordCluster[] = [
       'Vacancy',
       'Reservation',
       'Booking',
+      'Accommodation Platforms',
+      'Airbnb',
+      'Booking.com',
       'Hospitality',
       'Furnishing',
       'Rent',
@@ -136,13 +147,15 @@ const LIFECYCLE_CLUSTERS: WordCluster[] = [
   },
   {
     id: 4,
-    // Selling & Exit (matches KeyCollect architectural navy/sky accent)
+    // Marketing, Publishing & Sales (matches KeyCollect architectural navy/sky accent)
     darkColor: '#7DD3FC',
     lightColor: '#1E4A7A',
     words: [
       'Selling',
       'Resale',
       'Marketing',
+      'Publishing',
+      'Social Media',
       'Listing',
       'Promotion',
       'Photography',
@@ -159,7 +172,6 @@ const LIFECYCLE_CLUSTERS: WordCluster[] = [
       'Equity',
       'Returns',
       'Disposition',
-      'Exit',
     ],
   },
 ];
@@ -861,17 +873,22 @@ export const PropertyLifecycleConstellation: React.FC<PropertyLifecycleConstella
         ctx.globalAlpha = 1;
       }
 
-      // 5. Render central KeyCollect logo node ON TOP of all orbiting words on a 100% solid pure white backdrop
+      // 5. Render central KeyCollect logo node ON TOP of all orbiting words on a 100% solid pure white backdrop,
+      // sized so the text height inside the logo aligns with the orbiting nodes' text height
       if (rootItem) {
         const { x, y, scale } = rootItem;
-        const logoScale = Math.max(0.94, Math.min(1.08, scale));
-        const logoW = Math.round(
-          Math.max(83, Math.min(163, width * 0.216, height * 0.448)) * logoScale
-        );
-        const logoH = Math.round(logoW * LOGO_ASPECT);
+        const minDim = Math.min(width, height);
+        const responsiveFactor =
+          minDim < 240 ? 0.56 : minDim < 360 ? 0.72 : isCompact ? 0.68 : width < 640 ? 0.78 : 0.88;
+        const logoScale = Math.max(0.92, Math.min(1.06, scale));
+        // Base orbiting node text renders at ~16 * 0.96 * responsiveFactor px;
+        // inside the cropped logo PNG, the letterforms occupy ~74% of the crop height.
+        const nodeTextPx = 16 * 0.96 * responsiveFactor * logoScale;
+        const logoH = Math.max(13, Math.round(nodeTextPx / 0.74));
+        const logoW = Math.round(logoH / LOGO_ASPECT);
 
-        const padX = Math.round(logoW * 0.16);
-        const padY = Math.round(logoH * 0.46);
+        const padX = Math.max(10, Math.round(logoW * 0.14));
+        const padY = Math.max(6, Math.round(logoH * 0.42));
         const pillW = logoW + padX * 2;
         const pillH = logoH + padY * 2;
         const pillX = x - pillW / 2;
@@ -882,14 +899,14 @@ export const PropertyLifecycleConstellation: React.FC<PropertyLifecycleConstella
         ctx.globalAlpha = 1;
 
         // Soft feathered outer white aura around the solid white center badge
-        const auraRx = pillW * 0.72;
-        const auraRy = pillH * 1.15;
+        const auraRx = pillW * 0.68;
+        const auraRy = pillH * 1.1;
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(auraRx, auraRy);
         const outerAura = ctx.createRadialGradient(0, 0, 0.35, 0, 0, 1);
         outerAura.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-        outerAura.addColorStop(0.65, 'rgba(255, 255, 255, 0.38)');
+        outerAura.addColorStop(0.65, 'rgba(255, 255, 255, 0.34)');
         outerAura.addColorStop(1, 'rgba(255, 255, 255, 0)');
         ctx.fillStyle = outerAura;
         ctx.beginPath();
@@ -900,8 +917,8 @@ export const PropertyLifecycleConstellation: React.FC<PropertyLifecycleConstella
         // 100% solid pure white (#FFFFFF) capsule directly behind the logo icon & letters (zero transparency)
         ctx.save();
         ctx.shadowColor = isLight ? 'rgba(15, 24, 17, 0.10)' : 'rgba(0, 0, 0, 0.36)';
-        ctx.shadowBlur = isLight ? 20 : 28;
-        ctx.shadowOffsetY = 4;
+        ctx.shadowBlur = isLight ? 16 : 22;
+        ctx.shadowOffsetY = 3;
         ctx.beginPath();
         ctx.moveTo(pillX + pillR, pillY);
         ctx.lineTo(pillX + pillW - pillR, pillY);
@@ -946,7 +963,7 @@ export const PropertyLifecycleConstellation: React.FC<PropertyLifecycleConstella
           );
         } else {
           // Brief fallback while logo PNG decodes on initial mount
-          const fallbackSize = Math.round(Math.max(22, Math.min(32, width * 0.048)) * logoScale);
+          const fallbackSize = Math.max(12, Math.round(nodeTextPx));
           ctx.font = `800 ${fallbackSize}px "Plus Jakarta Sans", "Manrope", system-ui, -apple-system, sans-serif`;
           ctx.textBaseline = 'middle';
           ctx.textAlign = 'left';
