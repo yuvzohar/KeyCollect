@@ -155,7 +155,13 @@ function getPublicAppUrl(req?: any): string {
   // 2. Check if request came directly from custom domain in headers
   if (req && req.headers) {
     const rawOrigin = (req.headers.origin as string) || (req.headers.referer as string) || "";
-    if (rawOrigin && (rawOrigin.includes("property-genius.app") || rawOrigin.includes("propertygenius.com"))) {
+    if (
+      rawOrigin &&
+      (rawOrigin.includes("keycollect.co") ||
+        rawOrigin.includes("keycollect.app") ||
+        rawOrigin.includes("property-genius.app") ||
+        rawOrigin.includes("propertygenius.com"))
+    ) {
       try {
         const u = new URL(rawOrigin);
         return u.origin;
@@ -164,14 +170,20 @@ function getPublicAppUrl(req?: any): string {
       }
     }
     const host = req.headers.host;
-    if (host && (host.includes("property-genius.app") || host.includes("propertygenius.com"))) {
+    if (
+      host &&
+      (host.includes("keycollect.co") ||
+        host.includes("keycollect.app") ||
+        host.includes("property-genius.app") ||
+        host.includes("propertygenius.com"))
+    ) {
       const proto = (req.headers["x-forwarded-proto"] as string) || "https";
       return `${proto}://${host}`;
     }
   }
 
   // 3. Default to verified production custom domain
-  return "https://property-genius.app";
+  return "https://app.keycollect.co";
 }
 
 function getRequestOrigin(req: any): string {
