@@ -5224,33 +5224,37 @@ function AppContent({
           resetEditingProperty();
           navigate('add', 'push');
         }}
+        onAddContact={() => {
+          setContactToEdit(null);
+          navigate('add-contact', 'slide_up');
+        }}
         onSelectPropertyForAction={handleQuickPickAction}
       />
 
       {/* Global Desktop Sidebar */}
       {showSidebar && (
         <aside className={`hidden lg:flex relative overflow-visible ${isSidebarExpanded ? 'w-80' : 'w-24'} bg-[#0e1410] ${isRTL ? 'border-l' : 'border-r'} border-[#1a211b] flex-col select-none h-full sticky top-0 transition-all duration-300 z-50`}>
-          {/* Collapsed-mode circular Expand button placed directly on the drawer border */}
-          {!isSidebarExpanded && (
-            <button
-              type="button"
-              onClick={() => setIsSidebarExpanded(true)}
-              aria-label={t.dashboard.expandSidebar || 'Expand Sidebar'}
-              title={t.dashboard.expandSidebar || 'Expand Sidebar'}
-              className={`absolute top-6 end-0 translate-x-1/2 rtl:-translate-x-1/2 w-8 h-8 rounded-full border-2 flex items-center justify-center shadow-md transition-all active:scale-95 cursor-pointer z-50 ${
-                isLight
-                  ? 'bg-white border-[#c8d6ca] text-[#465748] hover:text-[#129c47] hover:border-[#129c47]'
-                  : 'bg-[#0e1410] border-[#4b584d] text-[#b4c2b5] hover:text-[#2ecc71] hover:border-[#2ecc71]'
-              }`}
-            >
-              {isRTL ? <ChevronLeft size={16} strokeWidth={2.4} /> : <ChevronRight size={16} strokeWidth={2.4} />}
-            </button>
-          )}
+          {/* Circular Expand/Collapse button placed directly on the drawer border in both open and collapsed states */}
+          <button
+            type="button"
+            onClick={() => setIsSidebarExpanded((prev) => !prev)}
+            aria-label={isSidebarExpanded ? (t.dashboard.collapseSidebar || 'Collapse Sidebar') : (t.dashboard.expandSidebar || 'Expand Sidebar')}
+            title={isSidebarExpanded ? (t.dashboard.collapseSidebar || 'Collapse Sidebar') : (t.dashboard.expandSidebar || 'Expand Sidebar')}
+            className={`absolute top-6 end-0 translate-x-1/2 rtl:-translate-x-1/2 w-8 h-8 rounded-full border-2 flex items-center justify-center shadow-md transition-all active:scale-95 cursor-pointer z-50 ${
+              isLight
+                ? 'bg-white border-[#c8d6ca] text-[#465748] hover:text-[#129c47] hover:border-[#129c47]'
+                : 'bg-[#0e1410] border-[#4b584d] text-[#b4c2b5] hover:text-[#2ecc71] hover:border-[#2ecc71]'
+            }`}
+          >
+            {isSidebarExpanded
+              ? (isRTL ? <ChevronRight size={16} strokeWidth={2.4} /> : <ChevronLeft size={16} strokeWidth={2.4} />)
+              : (isRTL ? <ChevronLeft size={16} strokeWidth={2.4} /> : <ChevronRight size={16} strokeWidth={2.4} />)}
+          </button>
 
           <div className={`h-full w-full flex flex-col justify-between overflow-y-auto no-scrollbar ${isSidebarExpanded ? 'p-7' : 'p-5'}`}>
           <div className={isSidebarExpanded ? 'space-y-6' : 'space-y-8'}>
-            {/* Logo / Title Area & Collapse Button (Expanded mode) */}
-            <div className={`flex ${isSidebarExpanded ? 'flex-row items-center justify-between' : 'flex-col items-center'} gap-2`}>
+            {/* Logo / Title Area */}
+            <div className={`flex ${isSidebarExpanded ? 'flex-row items-center' : 'flex-col items-center'} gap-2`}>
               <div className="flex items-center gap-3 min-w-0">
                 {isSidebarExpanded ? (
                   <div className="min-w-0">
@@ -5263,19 +5267,6 @@ function AppContent({
                   </div>
                 )}
               </div>
-              
-              {/* Collapse Button (Expanded mode only) */}
-              {isSidebarExpanded && (
-                <button 
-                  type="button"
-                  onClick={() => setIsSidebarExpanded(false)}
-                  className="p-1.5 rounded-lg text-[#869486] hover:text-[#2ecc71] hover:bg-white/5 transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-                  aria-label={t.dashboard.collapseSidebar || 'Collapse Sidebar'}
-                  title={t.dashboard.collapseSidebar || 'Collapse Sidebar'}
-                >
-                  {isRTL ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
-                </button>
-              )}
             </div>
 
             {/* Welcoming Message above Dashboard item (Expanded drawer) */}

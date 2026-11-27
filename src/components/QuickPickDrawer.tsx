@@ -14,6 +14,7 @@ import {
   Info,
   Lock,
   Plus,
+  Contact,
 } from 'lucide-react';
 import { Property } from '../types';
 import { useLanguage } from '../lib/LanguageContext';
@@ -25,6 +26,7 @@ interface QuickPickDrawerProps {
   onClose: () => void;
   properties: Property[];
   onNewProperty: () => void;
+  onAddContact: () => void;
   onSelectPropertyForAction: (action: QuickPickActionType, property: Property) => void;
 }
 
@@ -42,6 +44,7 @@ export const QuickPickDrawer: React.FC<QuickPickDrawerProps> = ({
   onClose,
   properties,
   onNewProperty,
+  onAddContact,
   onSelectPropertyForAction,
 }) => {
   const { t, theme, isRTL } = useLanguage();
@@ -225,7 +228,7 @@ export const QuickPickDrawer: React.FC<QuickPickDrawerProps> = ({
                   </h2>
                   <p className={`text-xs font-medium mt-0.5 leading-snug ${isLight ? 'text-[#556657]' : 'text-[#8ea190]'}`}>
                     {t.dashboard.quickPickSubtitle ||
-                      'Jump straight into adding properties, tasks, milestones, expenses, or tenants.'}
+                      'Jump straight into creating quick actions.'}
                   </p>
                 </div>
               </div>
@@ -528,6 +531,48 @@ export const QuickPickDrawer: React.FC<QuickPickDrawerProps> = ({
                   </div>
                 );
               })}
+
+              {/* 6. Add Contact (Direct Action) */}
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onAddContact();
+                }}
+                className={`w-full p-4 rounded-2xl border flex items-center justify-between gap-3.5 text-start transition-all active:scale-[0.99] cursor-pointer group ${
+                  isLight
+                    ? 'bg-white hover:bg-[#eef6f0] border-[#d6e2d7] hover:border-[#129c47] shadow-xs'
+                    : 'bg-[#141d16] hover:bg-[#19261d] border-[#253328] hover:border-[#2ecc71]/70'
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
+                      isLight
+                        ? 'bg-purple-50 text-purple-600 border-purple-200'
+                        : 'bg-purple-500/12 text-purple-400 border-purple-500/25'
+                    }`}
+                  >
+                    <Contact size={20} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className={`font-extrabold text-sm sm:text-[15px] ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
+                      {t.dashboard.quickPickAddContact || 'Add Contact'}
+                    </p>
+                    <p className={`text-xs font-medium mt-0.5 ${isLight ? 'text-[#556657]' : 'text-[#8ea190]'}`}>
+                      {t.dashboard.quickPickAddContactDesc || 'Save a new contact or service professional'}
+                    </p>
+                  </div>
+                </div>
+                <ForwardChevron
+                  size={18}
+                  className={`shrink-0 transition-colors ${
+                    isLight
+                      ? 'text-[#6c7d6e] group-hover:text-[#129c47]'
+                      : 'text-[#7f9181] group-hover:text-[#2ecc71]'
+                  }`}
+                />
+              </button>
             </div>
           </motion.aside>
         </div>
