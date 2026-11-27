@@ -222,7 +222,7 @@ export function BillingScreen({ onNavigate, userProfile, setUserProfile }: Billi
           'Standard currency selection',
           'Limited access to tools and AI-powered features*',
           'Advertisements displayed on selected screens',
-          'Up to 5 contacts',
+          'Unlimited contacts',
           'Full interface translation support (Hebrew, French, and Russian)'
         ],
         he: [
@@ -232,7 +232,7 @@ export function BillingScreen({ onNavigate, userProfile, setUserProfile }: Billi
           'בחירת מטבע סטנדרטית',
           'גישה מוגבלת לכלים ותכונות מבוססות בינה מלאכותית*',
           'פרסומות מוצגות במסכים נבחרים',
-          'עד 5 אנשי קשר',
+          'אנשי קשר ללא הגבלה',
           'תמיכה מלאה בתרגום הממשק (עברית, צרפתית ורוסית)'
         ]
       },

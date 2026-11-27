@@ -2261,18 +2261,7 @@ function AppWrapper() {
         title: language === 'he' ? 'דרוש שדרוג לתוכנית PRO' : 'Upgrade to PRO Required',
         message: language === 'he'
           ? 'חשבונות במסלול החינמי מוגבלים לניהול נכס אחד (1) בלבד. שדרג ל-PRO עכשיו עבור ניהול נכסים ללא הגבלה, חוויה נקייה לחלוטין מפרסומות, וגישה לכל כלי החדשנות המתקדמים שלנו!'
-          : 'Free plan accounts are limited to managing 1 property. Upgrade to PRO now to manage unlimited properties, experience absolute 100% ad-free loading, save unlimited contacts, and unlock all our elite tools!',
-      });
-      return;
-    }
-
-    if (screen === 'add-contact' && !contactToEdit && contacts.length >= 5 && !isPro) {
-      setUpgradeModal({
-        show: true,
-        title: language === 'he' ? 'דרוש שדרוג לתוכנית PRO לקשרים נוספים' : 'Upgrade to PRO Required',
-        message: language === 'he'
-          ? 'חשבונות במסלול החינמי מוגבלים ל-5 אנשי קשר לכל היותר בפנקס הכתובות. שדרג לפרימיום עכשיו לניהול אנשי קשר וספקים ללא הגבלה!'
-          : 'Free plan accounts are limited to a maximum of 5 contacts in your directory. Upgrade to KeyCollect PRO now to save unlimited contacts & service suppliers, remove all ads, and access our elite tools!',
+          : 'Free plan accounts are limited to managing 1 property. Upgrade to PRO now to manage unlimited properties, experience absolute 100% ad-free loading, and unlock all our elite tools!',
       });
       return;
     }
@@ -4455,7 +4444,7 @@ function AppContent({
           language === 'he' ? 'דוח רווח והפסד דורש מנוי PRO' : 'PRO Profit & Loss Report Gated',
           language === 'he'
             ? 'דוח רווח והפסד (P&L) אינו זמין במסלול החינמי. שדרג ל-PRO עכשיו עבור דוחות פיננסיים מלאים, ניהול בלתי מוגבל של נכסים, וחוויה נקייה לחלוטין מפרסומות!'
-            : 'Accessing the customized Profit & Loss (P&L) financial report is a premium feature reserved for PRO plan members. Upgrade to PRO now to track your entire asset portfolio revenue, operate 100% ad-free, and save unlimited contacts!'
+            : 'Accessing the customized Profit & Loss (P&L) financial report is a premium feature reserved for PRO plan members. Upgrade to PRO now to track your entire asset portfolio revenue and operate 100% ad-free!'
         );
       }
       return;
@@ -5189,7 +5178,7 @@ function AppContent({
               language === 'he' ? 'דוח רווח והפסד דורש מנוי PRO' : 'PRO Profit & Loss Report Gated',
               language === 'he'
                 ? 'דוח רווח והפסד (P&L) אינו זמין במסלול החינמי. שדרג ל-PRO עכשיו עבור דוחות פיננסיים מלאים, ניהול בלתי מוגבל של נכסים, וחוויה נקייה לחלוטין מפרסומות!'
-                : 'Accessing the customized Profit & Loss (P&L) financial report is a premium feature reserved for PRO plan members. Upgrade to PRO now to track your entire asset portfolio revenue, operate 100% ad-free, and save unlimited contacts!'
+                : 'Accessing the customized Profit & Loss (P&L) financial report is a premium feature reserved for PRO plan members. Upgrade to PRO now to track your entire asset portfolio revenue and operate 100% ad-free!'
             );
           } else if (typeof navigate === 'function') {
             navigate('billing', 'push');
