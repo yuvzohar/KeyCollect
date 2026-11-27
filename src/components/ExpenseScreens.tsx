@@ -2,6 +2,7 @@
 import { getPropertyCurrency } from './PropertyScreens';
 import { PropertySlideshow } from './PropertySlideshow';
 import { BentoTile, MaintenanceItem } from './SettingsScreen';
+import { DashboardInsightsPanels } from './DashboardInsightsPanels';
 import { isDemoPropertyItem } from '../utils/demoProperty';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -2036,7 +2037,9 @@ function Dashboard({
   userProfile,
   onSelectPropertyTasks,
   onSelectUpcomingItem,
-  onRestoreProperties
+  onRestoreProperties,
+  onOpenQuickPick,
+  welcomeMessage
 }: {
   onNavigate: (s: Screen, d: TransitionDirection) => void;
   properties: Property[];
@@ -2050,6 +2053,8 @@ function Dashboard({
     phase?: 'planning' | 'work' | 'ready';
   }) => void;
   onRestoreProperties?: () => void;
+  onOpenQuickPick?: () => void;
+  welcomeMessage?: string;
 }) {
   const { t, language, theme } = useLanguage();
   const isLight = theme === 'light';
@@ -2355,9 +2360,31 @@ function Dashboard({
         </header>
 
         <main className="pt-20 px-5 max-w-5xl mx-auto space-y-6">
-          <section className="text-start">
-            <p className={`text-xs font-bold uppercase tracking-wider mb-0.5 ${isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'}`}>{t.dashboard.subtitle}</p>
-            <h2 className={`text-2xl font-extrabold ${isLight ? 'text-[#0f1811]' : 'text-[#eef3ee]'}`}>{t.dashboard.title}</h2>
+          <section className="flex items-end justify-between gap-3 text-start">
+            <div className="min-w-0">
+              {welcomeMessage && (
+                <p className={`text-xs font-bold mb-1 truncate ${isLight ? 'text-[#465748]' : 'text-[#9ab09d]'}`}>
+                  {welcomeMessage}
+                </p>
+              )}
+              <p className={`text-xs font-bold uppercase tracking-wider mb-0.5 ${isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'}`}>{t.dashboard.subtitle}</p>
+              <h2 className={`text-2xl font-extrabold ${isLight ? 'text-[#0f1811]' : 'text-[#eef3ee]'}`}>{t.dashboard.title}</h2>
+            </div>
+
+            {onOpenQuickPick && (
+              <button
+                type="button"
+                onClick={onOpenQuickPick}
+                className={`min-h-[40px] px-3.5 py-2 rounded-full border text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-all active:scale-95 cursor-pointer shadow-xs ${
+                  isLight
+                    ? 'bg-white hover:bg-[#eef6f0] border-[#cddace] hover:border-[#129c47] text-[#0f1811]'
+                    : 'bg-[#161d17] hover:bg-[#1d281f] border-[#2a382d] hover:border-[#2ecc71] text-[#eef3ee]'
+                }`}
+              >
+                <Zap size={14} className={isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'} />
+                <span>{t.dashboard.quickPick || 'Quick Pick'}</span>
+              </button>
+            )}
           </section>
 
           {trialStatus.isActive && (
@@ -2490,6 +2517,14 @@ function Dashboard({
               </div>
             )}
           </section>
+
+          {/* Net Cash Flow & Maintenance Panels */}
+          <DashboardInsightsPanels
+            properties={properties}
+            tenants={tenants || []}
+            onNavigate={onNavigate}
+            onSelectPropertyTasks={onSelectPropertyTasks}
+          />
         </main>
         
         <div className="fixed bottom-0 start-0 end-0 z-50 lg:hidden">
@@ -2555,6 +2590,23 @@ function Dashboard({
                   <span>{upgradeLabel}</span>
                 </button>
               ) : null}
+
+              {/* Quick Pick Button (between Upgrade/Trial and Reminders & Alerts) */}
+              {onOpenQuickPick && (
+                <button
+                  id="dashboard-quick-pick-btn"
+                  type="button"
+                  onClick={onOpenQuickPick}
+                  className={`min-h-[44px] px-4 py-2 rounded-full border font-extrabold text-xs tracking-wide flex items-center gap-2 transition-all active:scale-95 cursor-pointer shadow-sm ${
+                    isLight
+                      ? 'bg-white hover:bg-[#eef6f0] text-[#0f1811] border-[#cddace] hover:border-[#129c47]'
+                      : 'bg-[#161d17] hover:bg-[#1f2b22] text-[#eef3ee] border-[#2a382d] hover:border-[#2ecc71]'
+                  }`}
+                >
+                  <Zap size={15} className={isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'} />
+                  <span>{t.dashboard.quickPick || 'Quick Pick'}</span>
+                </button>
+              )}
 
               <button 
                 type="button"
@@ -2816,6 +2868,14 @@ function Dashboard({
                 </div>
               )}
             </div>
+
+            {/* Net Cash Flow & Maintenance Panels */}
+            <DashboardInsightsPanels
+              properties={properties}
+              tenants={tenants || []}
+              onNavigate={onNavigate}
+              onSelectPropertyTasks={onSelectPropertyTasks}
+            />
           </div>
         </main>
       </div>

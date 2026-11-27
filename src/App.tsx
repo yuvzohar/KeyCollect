@@ -258,6 +258,7 @@ import { ConfettiCanvas } from './components/ConfettiCanvas';
 import { DesktopPropertiesView } from './components/DesktopPropertiesView';
 import { GuestAdCard } from './components/GuestAdCard';
 import RemindersDrawer, { NotificationItem } from './components/RemindersDrawer';
+import { QuickPickDrawer, QuickPickActionType } from './components/QuickPickDrawer';
 import Markdown from 'react-markdown';
 import { BillingScreen } from './components/BillingScreen';
 import { OnboardingTour } from './components/OnboardingTour';
@@ -2576,6 +2577,7 @@ function AppWrapper() {
   const handleExitSignUpWizard = () => {
     setSignUpOnboardingActive(false);
     onboardingPropertyRef.current = null;
+    try { sessionStorage.removeItem('kc_session_new_account'); } catch {}
     if (auth?.currentUser) {
       firebaseSignOut(auth).catch(() => {});
     }
@@ -2583,6 +2585,7 @@ function AppWrapper() {
 
   const handleCompleteOnboarding = () => {
     const uid = auth?.currentUser?.uid;
+    try { sessionStorage.setItem('kc_session_new_account', 'true'); } catch {}
     if (uid) {
       safeLocalStorageSetItem(`property_genius_onboarding_${uid}_completed`, 'true');
       safeLocalStorageRemoveItem(`pg_new_user_tour_pending_${uid}`);
@@ -3634,6 +3637,93 @@ function AppContent({
   const [selectedBlogArticle, setSelectedBlogArticle] = useState<BlogArticle | null>(null);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isGlobalCurrencyOpen, setIsGlobalCurrencyOpen] = useState(false);
+  const [isQuickPickOpen, setIsQuickPickOpen] = useState(false);
+
+  const isNewAccountSession = useMemo(() => {
+    try {
+      if (sessionStorage.getItem('kc_session_new_account') === 'true') return true;
+    } catch {}
+    if (isGuestUser) return false;
+    const creationTime = auth?.currentUser?.metadata?.creationTime;
+    const lastSignInTime = auth?.currentUser?.metadata?.lastSignInTime;
+    if (creationTime && lastSignInTime) {
+      const createdMs = Date.parse(creationTime);
+      const lastMs = Date.parse(lastSignInTime);
+      if (!isNaN(createdMs) && !isNaN(lastMs) && Math.abs(lastMs - createdMs) <= 90 * 1000 && Date.now() - createdMs <= 30 * 60 * 1000) {
+        return true;
+      }
+    }
+    return false;
+  }, [isAuthenticated, isGuestUser, userProfile?.email, nav.currentScreen]);
+
+  const sidebarWelcomeText = useMemo(() => {
+    const rawCandidate = isGuestUser
+      ? ''
+      : (userProfile?.fullName || userProfile?.name || auth?.currentUser?.displayName || '').trim();
+    const lower = rawCandidate.toLowerCase();
+    const isGenericName =
+      !rawCandidate ||
+      lower === 'guest explorer' ||
+      lower === 'registered user' ||
+      lower === 'guest' ||
+      lower === 'user' ||
+      rawCandidate.includes('@');
+    const firstName = isGenericName ? '' : rawCandidate.split(/\s+/)[0].trim();
+
+    if (isNewAccountSession) {
+      if (firstName) {
+        return (t.dashboard.welcomeToKeyCollectName || 'Welcome to KeyCollect, {name}').replace('{name}', firstName);
+      }
+      return t.dashboard.welcomeToKeyCollect || 'Welcome to KeyCollect';
+    }
+    if (firstName) {
+      return (t.dashboard.welcomeBackName || 'Welcome back, {name}').replace('{name}', firstName);
+    }
+    return t.dashboard.welcomeBack || 'Welcome back';
+  }, [isGuestUser, isNewAccountSession, userProfile?.fullName, userProfile?.name, t.dashboard]);
+
+  const handleQuickPickAction = useCallback(
+    (action: QuickPickActionType, prop: Property) => {
+      const propPhase: 'planning' | 'work' | 'ready' =
+        prop.status === 'ready' ? 'ready' : prop.status === 'work' ? 'work' : 'planning';
+
+      setSelectedProperty(prop);
+
+      if (action === 'task') {
+        setViewPhase(propPhase);
+        setTaskToEdit(null);
+        setIsDuplicatingTask(false);
+        setActiveDetailTab('Tasks');
+        navigate('add-task', 'slide_up');
+      } else if (action === 'milestone') {
+        const milestonePhase: 'planning' | 'work' = propPhase === 'work' ? 'work' : 'planning';
+        setViewPhase(milestonePhase);
+        setMilestoneToEdit(null);
+        navigate('add-milestone', 'push');
+      } else if (action === 'expense') {
+        setViewPhase(propPhase);
+        setBillToEdit(null);
+        setIsDuplicatingBill(false);
+        setActiveDetailTab('Expenses');
+        navigate('add-expense', 'slide_up');
+      } else if (action === 'tenant') {
+        setViewPhase('ready');
+        setTenantToEdit(null);
+        setActiveDetailTab('Tenants');
+        navigate('add-tenant', 'slide_up');
+      }
+    },
+    [
+      navigate,
+      setSelectedProperty,
+      setViewPhase,
+      setTaskToEdit,
+      setMilestoneToEdit,
+      setBillToEdit,
+      setTenantToEdit,
+      setActiveDetailTab,
+    ]
+  );
 
   useEffect(() => {
     (window as any).__isCurrencyOpen = isGlobalCurrencyOpen;
@@ -5125,12 +5215,42 @@ function AppContent({
         onOpenCalculator={() => setIsCalculatorOpen(true)}
       />
 
+      {/* Quick Pick Right-Side Slide-Over Drawer (LTR right / RTL left) */}
+      <QuickPickDrawer
+        isOpen={isQuickPickOpen && (isAuthenticated || !!auth?.currentUser) && nav.currentScreen !== 'splash' && nav.currentScreen !== 'auth'}
+        onClose={() => setIsQuickPickOpen(false)}
+        properties={properties}
+        onNewProperty={() => {
+          resetEditingProperty();
+          navigate('add', 'push');
+        }}
+        onSelectPropertyForAction={handleQuickPickAction}
+      />
+
       {/* Global Desktop Sidebar */}
       {showSidebar && (
-        <aside className={`hidden lg:flex ${isSidebarExpanded ? 'w-80 p-7' : 'w-24 p-5'} bg-[#0e1410] ${isRTL ? 'border-l' : 'border-r'} border-[#1a211b] flex-col justify-between select-none h-full sticky top-0 overflow-y-auto no-scrollbar transition-all duration-300 z-50`}>
-          <div className="space-y-10">
-            {/* Logo / Title Area & Expand/Hide Button */}
-            <div className={`flex ${isSidebarExpanded ? 'flex-row items-center justify-between' : 'flex-col items-center gap-4'} gap-2`}>
+        <aside className={`hidden lg:flex relative overflow-visible ${isSidebarExpanded ? 'w-80' : 'w-24'} bg-[#0e1410] ${isRTL ? 'border-l' : 'border-r'} border-[#1a211b] flex-col select-none h-full sticky top-0 transition-all duration-300 z-50`}>
+          {/* Collapsed-mode circular Expand button placed directly on the drawer border */}
+          {!isSidebarExpanded && (
+            <button
+              type="button"
+              onClick={() => setIsSidebarExpanded(true)}
+              aria-label={t.dashboard.expandSidebar || 'Expand Sidebar'}
+              title={t.dashboard.expandSidebar || 'Expand Sidebar'}
+              className={`absolute top-6 end-0 translate-x-1/2 rtl:-translate-x-1/2 w-8 h-8 rounded-full border-2 flex items-center justify-center shadow-md transition-all active:scale-95 cursor-pointer z-50 ${
+                isLight
+                  ? 'bg-white border-[#c8d6ca] text-[#465748] hover:text-[#129c47] hover:border-[#129c47]'
+                  : 'bg-[#0e1410] border-[#4b584d] text-[#b4c2b5] hover:text-[#2ecc71] hover:border-[#2ecc71]'
+              }`}
+            >
+              {isRTL ? <ChevronLeft size={16} strokeWidth={2.4} /> : <ChevronRight size={16} strokeWidth={2.4} />}
+            </button>
+          )}
+
+          <div className={`h-full w-full flex flex-col justify-between overflow-y-auto no-scrollbar ${isSidebarExpanded ? 'p-7' : 'p-5'}`}>
+          <div className={isSidebarExpanded ? 'space-y-6' : 'space-y-8'}>
+            {/* Logo / Title Area & Collapse Button (Expanded mode) */}
+            <div className={`flex ${isSidebarExpanded ? 'flex-row items-center justify-between' : 'flex-col items-center'} gap-2`}>
               <div className="flex items-center gap-3 min-w-0">
                 {isSidebarExpanded ? (
                   <div className="min-w-0">
@@ -5138,26 +5258,47 @@ function AppContent({
                     <span className="text-[9px] font-extrabold text-[#54cca3] tracking-[0.18em] uppercase block mt-1.5 leading-none">{t.dashboard.subtitle}</span>
                   </div>
                 ) : (
-                  <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center" title={sidebarWelcomeText}>
                     <AppLogo size={38} />
                   </div>
                 )}
               </div>
               
-              {/* Expand/Hide Button */}
-              <button 
-                onClick={() => setIsSidebarExpanded(!isSidebarExpanded)}
-                className="p-1.5 rounded-lg text-[#869486] hover:text-[#2ecc71] hover:bg-white/5 transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-                title={isSidebarExpanded ? (language === 'he' ? 'כווץ סרגל צד' : 'Collapse Sidebar') : (language === 'he' ? 'הרחב סרגל צד' : 'Expand Sidebar')}
-              >
-                {isSidebarExpanded 
-                  ? (isRTL ? <ChevronRight size={18} /> : <ChevronLeft size={18} />) 
-                  : (isRTL ? <ChevronLeft size={18} /> : <ChevronRight size={18} />)}
-              </button>
+              {/* Collapse Button (Expanded mode only) */}
+              {isSidebarExpanded && (
+                <button 
+                  type="button"
+                  onClick={() => setIsSidebarExpanded(false)}
+                  className="p-1.5 rounded-lg text-[#869486] hover:text-[#2ecc71] hover:bg-white/5 transition-all active:scale-95 flex items-center justify-center cursor-pointer"
+                  aria-label={t.dashboard.collapseSidebar || 'Collapse Sidebar'}
+                  title={t.dashboard.collapseSidebar || 'Collapse Sidebar'}
+                >
+                  {isRTL ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+                </button>
+              )}
             </div>
 
+            {/* Welcoming Message above Dashboard item (Expanded drawer) */}
+            {isSidebarExpanded && (
+              <div
+                className={`px-3.5 py-2.5 rounded-xl border text-start transition-colors ${
+                  isLight
+                    ? 'bg-[#f1f7f2] border-[#d6e4d8]'
+                    : 'bg-[#141d16] border-[#1f2c22]'
+                }`}
+              >
+                <p
+                  className={`text-sm font-extrabold leading-snug break-words ${
+                    isLight ? 'text-[#0f1811]' : 'text-[#eef5ef]'
+                  }`}
+                >
+                  {sidebarWelcomeText}
+                </p>
+              </div>
+            )}
+
             {/* Sidebar Navigation */}
-            <nav className="flex flex-col gap-1.5 pt-4">
+            <nav className={`flex flex-col gap-1.5 ${isSidebarExpanded ? 'pt-1' : 'pt-2'}`}>
               {/* Dashboard */}
               <button 
                 onClick={() => navigate('dashboard', 'none')}
@@ -5262,6 +5403,7 @@ function AppContent({
               <span>v{APP_VERSION}</span>
             </div>
           </div>
+          </div>
         </aside>
       )}
 
@@ -5332,6 +5474,8 @@ function AppContent({
                 navigate('detail', 'push');
               }}
               onRestoreProperties={onRestoreProperties}
+              onOpenQuickPick={() => setIsQuickPickOpen(true)}
+              welcomeMessage={sidebarWelcomeText}
             />
           )}
           {nav.currentScreen === 'manager' && (
@@ -5906,8 +6050,10 @@ function AppContent({
                     googleMailMcpService.setUser(null, null);
                     
                     // Immediately clear modifiable state props to prevent any transient flash
+                    try { sessionStorage.removeItem('kc_session_new_account'); } catch {}
                     setActiveGlobalAlert(null);
                     setIsRemindersDrawerOpen(false);
+                    setIsQuickPickOpen(false);
                     setContacts([]);
                     setSuppliers([]);
                     setSelectedProperty(null);
