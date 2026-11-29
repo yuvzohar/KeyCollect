@@ -1403,28 +1403,54 @@ export async function migrateLegacyUserDataByEmail(
   if (legacyMigrationRunCache.has(cacheKey)) return false;
   legacyMigrationRunCache.add(cacheKey);
 
+  const LEGACY_MIGRATION_VERSION = 2;
+
   try {
-    // 1. Check if this new KeyCollect UID already completed migration
+    // 1. Check if this new KeyCollect UID already completed v2 migration
     const newUserRef = doc(db, 'users', newUserId);
     const newUserSnap = await getDoc(newUserRef);
     const existingNewData = newUserSnap.exists() ? newUserSnap.data() : null;
-    if (existingNewData?.legacyMigrationCompletedAt) {
+    if (
+      existingNewData?.legacyMigrationCompletedAt &&
+      (existingNewData?.legacyMigrationVersion ?? 1) >= LEGACY_MIGRATION_VERSION
+    ) {
       return false;
     }
 
-    // 2. Discover any legacy UID(s) matching this verified email
+    // 2. Discover any legacy UID(s) matching this verified email across all identity collections
     const legacyUids = new Set<string>();
     let legacyProfileData: Record<string, any> | null = null;
+
+    if (typeof existingNewData?.legacyOwnerUid === 'string' && existingNewData.legacyOwnerUid && existingNewData.legacyOwnerUid !== newUserId) {
+      legacyUids.add(existingNewData.legacyOwnerUid);
+    }
 
     try {
       const regSnap = await getDoc(doc(db, 'registered_emails', cleanEmail));
       if (regSnap.exists()) {
-        const regUid = regSnap.data()?.userId;
-        if (typeof regUid === 'string' && regUid && regUid !== newUserId) {
-          legacyUids.add(regUid);
+        const regData = regSnap.data();
+        if (typeof regData?.userId === 'string' && regData.userId && regData.userId !== newUserId) {
+          legacyUids.add(regData.userId);
+        }
+        if (typeof regData?.legacyUserId === 'string' && regData.legacyUserId && regData.legacyUserId !== newUserId) {
+          legacyUids.add(regData.legacyUserId);
         }
       }
-    } catch {}
+    } catch (err) {
+      console.warn('[Firestore Migration] registered_emails lookup notice:', err);
+    }
+
+    try {
+      const sentSnap = await getDoc(doc(db, 'sent_welcome_emails', cleanEmail));
+      if (sentSnap.exists()) {
+        const sentUid = sentSnap.data()?.userId;
+        if (typeof sentUid === 'string' && sentUid && sentUid !== newUserId) {
+          legacyUids.add(sentUid);
+        }
+      }
+    } catch (err) {
+      console.warn('[Firestore Migration] sent_welcome_emails lookup notice:', err);
+    }
 
     try {
       const qUsers = query(collection(db, 'users'), where('email', '==', cleanEmail));
@@ -1437,12 +1463,15 @@ export async function migrateLegacyUserDataByEmail(
           }
         }
       });
-    } catch {}
+    } catch (err) {
+      console.warn('[Firestore Migration] users email query notice:', err);
+    }
 
     // Also try exact original casing in case legacy profile stored mixed-case email
-    if (legacyUids.size === 0 && userEmail.trim() !== cleanEmail) {
+    const rawEmail = userEmail.trim();
+    if (rawEmail !== cleanEmail) {
       try {
-        const qUsersRaw = query(collection(db, 'users'), where('email', '==', userEmail.trim()));
+        const qUsersRaw = query(collection(db, 'users'), where('email', '==', rawEmail));
         const usersSnapRaw = await getDocs(qUsersRaw);
         usersSnapRaw.forEach((d) => {
           if (d.id !== newUserId) {
@@ -1452,7 +1481,9 @@ export async function migrateLegacyUserDataByEmail(
             }
           }
         });
-      } catch {}
+      } catch (err) {
+        console.warn('[Firestore Migration] users raw-email query notice:', err);
+      }
     }
 
     if (legacyUids.size === 0) {
@@ -1462,33 +1493,20 @@ export async function migrateLegacyUserDataByEmail(
     const legacyUidList = Array.from(legacyUids);
     const primaryLegacyUid = legacyUidList[0];
 
-    // If we found legacy UID via registered_emails, try reading its profile doc
+    // If we found legacy UID via registered_emails / sent_welcome_emails, try reading its profile doc
     if (!legacyProfileData) {
-      try {
-        const legacyProfileSnap = await getDoc(doc(db, 'users', primaryLegacyUid));
-        if (legacyProfileSnap.exists()) {
-          legacyProfileData = legacyProfileSnap.data();
-        }
-      } catch {}
+      for (const oldUid of legacyUidList) {
+        try {
+          const legacyProfileSnap = await getDoc(doc(db, 'users', oldUid));
+          if (legacyProfileSnap.exists()) {
+            legacyProfileData = legacyProfileSnap.data();
+            break;
+          }
+        } catch {}
+      }
     }
 
     const now = new Date().toISOString();
-
-    // 3. Record legacyOwnerUid on the new user doc first so Firestore rules authorize reclaiming
-    await setDoc(
-      newUserRef,
-      {
-        ...(legacyProfileData || {}),
-        email: cleanEmail,
-        legacyOwnerUid: primaryLegacyUid,
-        legacyOwnerUids: legacyUidList,
-        migratedFromLegacyUid: primaryLegacyUid,
-        updatedAt: now,
-      },
-      { merge: true }
-    );
-
-    // 4. Re-link ownerId across all user-owned collections
     const ownerCollections = [
       'properties',
       'contacts',
@@ -1498,13 +1516,39 @@ export async function migrateLegacyUserDataByEmail(
       'standalone_files',
     ];
 
+    let migratedPropertiesCount = 0;
+    let migratedTotalCount = 0;
+
+    // 3. Re-link ownerId across all user-owned collections for each verified legacy UID
     for (const oldUid of legacyUidList) {
+      // Record current legacyOwnerUid on the new user doc first so Firestore rules authorize reclaiming
+      await setDoc(
+        newUserRef,
+        {
+          ...(legacyProfileData || {}),
+          ...(existingNewData || {}),
+          email: cleanEmail,
+          legacyOwnerUid: oldUid,
+          legacyOwnerUids: legacyUidList,
+          migratedFromLegacyUid: primaryLegacyUid,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+
       for (const colName of ownerCollections) {
         try {
           const qOwner = query(collection(db, colName), where('ownerId', '==', oldUid));
           const snap = await getDocs(qOwner);
           const writes: Promise<any>[] = [];
           snap.forEach((d) => {
+            migratedTotalCount++;
+            if (colName === 'properties') {
+              const pData = d.data();
+              if (!pData?.isDemo && !String(d.id || '').startsWith('demo-property-')) {
+                migratedPropertiesCount++;
+              }
+            }
             writes.push(
               setDoc(
                 doc(db, colName, d.id),
@@ -1514,13 +1558,17 @@ export async function migrateLegacyUserDataByEmail(
                   updatedAt: now,
                 },
                 { merge: true }
-              ).catch(() => {})
+              ).catch((wErr) => {
+                console.warn(`[Firestore Migration] Failed re-linking ${colName}/${d.id}:`, wErr);
+              })
             );
           });
           if (writes.length > 0) {
             await Promise.allSettled(writes);
           }
-        } catch {}
+        } catch (qErr) {
+          console.warn(`[Firestore Migration] Query ${colName} (ownerId=${oldUid}) notice:`, qErr);
+        }
 
         if (colName === 'properties' || colName === 'services') {
           try {
@@ -1528,6 +1576,13 @@ export async function migrateLegacyUserDataByEmail(
             const snapLegacy = await getDocs(qLegacyUser);
             const writes: Promise<any>[] = [];
             snapLegacy.forEach((d) => {
+              migratedTotalCount++;
+              if (colName === 'properties') {
+                const pData = d.data();
+                if (!pData?.isDemo && !String(d.id || '').startsWith('demo-property-')) {
+                  migratedPropertiesCount++;
+                }
+              }
               writes.push(
                 setDoc(
                   doc(db, colName, d.id),
@@ -1538,13 +1593,17 @@ export async function migrateLegacyUserDataByEmail(
                     updatedAt: now,
                   },
                   { merge: true }
-                ).catch(() => {})
+                ).catch((wErr) => {
+                  console.warn(`[Firestore Migration] Failed re-linking legacy userId ${colName}/${d.id}:`, wErr);
+                })
               );
             });
             if (writes.length > 0) {
               await Promise.allSettled(writes);
             }
-          } catch {}
+          } catch (qErr) {
+            console.warn(`[Firestore Migration] Query ${colName} (userId=${oldUid}) notice:`, qErr);
+          }
         }
       }
 
@@ -1557,6 +1616,7 @@ export async function migrateLegacyUserDataByEmail(
             { ...gmailSnap.data(), userId: newUserId, updatedAt: now },
             { merge: true }
           );
+          migratedTotalCount++;
         }
       } catch {}
 
@@ -1568,16 +1628,38 @@ export async function migrateLegacyUserDataByEmail(
             { ...refSnap.data(), userId: newUserId, updatedAt: now },
             { merge: true }
           );
+          migratedTotalCount++;
         }
       } catch {}
     }
 
-    // 5. Mark migration complete and point registered_emails to new KeyCollect UID
+    // 4. If real properties were migrated, remove any auto-seeded demo property on the new UID
+    if (migratedPropertiesCount > 0) {
+      try {
+        const qNewProps = query(collection(db, 'properties'), where('ownerId', '==', newUserId));
+        const newPropsSnap = await getDocs(qNewProps);
+        const demoDeletes: Promise<any>[] = [];
+        newPropsSnap.forEach((d) => {
+          const data = d.data();
+          if (data?.isDemo === true || String(d.id).startsWith('demo-property-') || data?.name === 'Demo Property') {
+            demoDeletes.push(deleteDoc(doc(db, 'properties', d.id)).catch(() => {}));
+          }
+        });
+        if (demoDeletes.length > 0) {
+          await Promise.allSettled(demoDeletes);
+        }
+      } catch {}
+    }
+
+    // 5. Mark v2 migration complete and preserve legacyUserId in registered_emails
     await Promise.allSettled([
       setDoc(
         newUserRef,
         {
+          legacyOwnerUid: primaryLegacyUid,
           legacyMigrationCompletedAt: now,
+          legacyMigrationVersion: LEGACY_MIGRATION_VERSION,
+          legacyMigratedCount: migratedTotalCount,
           updatedAt: now,
         },
         { merge: true }
@@ -1595,10 +1677,12 @@ export async function migrateLegacyUserDataByEmail(
     ]);
 
     console.log(
-      `[Firestore Migration] Successfully migrated legacy data for ${cleanEmail} (${primaryLegacyUid} -> ${newUserId})`
+      `[Firestore Migration] Completed v${LEGACY_MIGRATION_VERSION} migration for ${cleanEmail} (${legacyUidList.join(', ')} -> ${newUserId}): ${migratedTotalCount} record(s), ${migratedPropertiesCount} real property(ies)`
     );
-    return true;
+    return migratedTotalCount > 0;
   } catch (err) {
+    // Allow retry on next session if transient error (e.g. billing propagation or offline)
+    legacyMigrationRunCache.delete(cacheKey);
     console.warn('[Firestore Migration] Legacy data migration notice:', err);
     return false;
   }

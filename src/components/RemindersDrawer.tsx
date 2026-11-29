@@ -893,7 +893,7 @@ export default function RemindersDrawer({
                                       : 'bg-[#0e1d2c]/90 border-sky-500/30'
                                   }`}>
                                     <img 
-                                      src="/assets/aistudio/app-icon_91392580.png" 
+                                      src="/favicon-keycollect.png" 
                                       alt="KeyCollect" 
                                       className="w-5 h-5 object-contain rounded"
                                     />

@@ -1281,15 +1281,10 @@ function AppWrapper() {
     console.log("[SaaS Cloud Engine] Triggering real-time properties, tenants, contacts, and services database sync...");
 
     const userEmail = auth.currentUser?.email || '';
-    const targetOwners = resolveTargetOwners(userId, userEmail);
+    let migrationSettled = !userEmail;
 
-    // Automatically re-link any cloned legacy PropertyGenius documents matching this verified email
-    if (userEmail) {
-      migrateLegacyUserDataByEmail(userId, userEmail).catch(() => {});
-    }
-
-    // 1. Snapshot Listener for Properties
-    const qProps = query(collection(db, 'properties'), where('ownerId', 'in', targetOwners));
+    // 1. Snapshot Listener for Properties (direct equality query for strict Firestore rules alignment)
+    const qProps = query(collection(db, 'properties'), where('ownerId', '==', userId));
     const unsubscribeProperties = onSnapshot(qProps, (snapshot) => {
       if (!active) return;
       const list: Property[] = [];
@@ -1298,12 +1293,13 @@ function AppWrapper() {
       });
       // Safety filter: ensure properties strictly belong to this exact userId and are not mock items
       let genuineProps = list.filter(p => !isSampleMockProperty(p) && (p.ownerId === userId || (!p.ownerId && (p as any).userId === userId)));
-      if (!getShowOnboardingDemoProperty()) {
+      const realNonDemoProps = genuineProps.filter(p => !isDemoPropertyItem(p));
+      if (!getShowOnboardingDemoProperty() || realNonDemoProps.length > 0) {
         const demoProps = genuineProps.filter(p => isDemoPropertyItem(p));
         demoProps.forEach(dp => {
           deleteProperty(dp.id).catch(() => {});
         });
-        genuineProps = genuineProps.filter(p => !isDemoPropertyItem(p));
+        genuineProps = realNonDemoProps;
       }
       console.log(`[SaaS Real-time Sync] Real properties updated (${genuineProps.length} item(s)) for ${userEmail || userId}`);
       let sortedList = [...genuineProps];
@@ -1324,9 +1320,9 @@ function AppWrapper() {
         console.warn("Error sorting properties:", e);
       }
 
-      // If user has 0 properties in cloud, resolve onboarding demo property
+      // Only resolve onboarding demo property AFTER legacy migration check has settled
       let targetList = sortedList;
-      if (getShowOnboardingDemoProperty()) {
+      if (migrationSettled && sortedList.length === 0 && getShowOnboardingDemoProperty()) {
         const isDemoDeleted = safeLocalStorageGetItem(`demo_property_deleted_${userId}`) === 'true';
         if (!isDemoDeleted) {
           targetList = resolvePropertiesWithDemo(sortedList, userId, false, true);
@@ -1398,7 +1394,7 @@ function AppWrapper() {
     });
 
     // 2. Snapshot Listener for Tenants
-    const qTenants = query(collection(db, 'tenants'), where('ownerId', 'in', targetOwners));
+    const qTenants = query(collection(db, 'tenants'), where('ownerId', '==', userId));
     const unsubscribeTenants = onSnapshot(qTenants, (snapshot) => {
       if (!active) return;
       const list: Tenant[] = [];
@@ -1414,7 +1410,7 @@ function AppWrapper() {
     });
 
     // 3. Snapshot Listener for Contacts
-    const qContacts = query(collection(db, 'contacts'), where('ownerId', 'in', targetOwners));
+    const qContacts = query(collection(db, 'contacts'), where('ownerId', '==', userId));
     const unsubscribeContacts = onSnapshot(qContacts, (snapshot) => {
       if (!active) return;
       const list: MilestoneContact[] = [];
@@ -1449,7 +1445,7 @@ function AppWrapper() {
     });
 
     // 4. Snapshot Listener for Services (Suppliers)
-    const qSuppliers = query(collection(db, 'services'), where('ownerId', 'in', targetOwners));
+    const qSuppliers = query(collection(db, 'services'), where('ownerId', '==', userId));
     const unsubscribeSuppliers = onSnapshot(qSuppliers, (snapshot) => {
       if (!active) return;
       const list: SupplierService[] = [];
@@ -1468,6 +1464,14 @@ function AppWrapper() {
     // One-time seeding of local-only guest data safely to cloud on first sign-in
     async function seedPreexistingLocalData() {
       try {
+        // Complete legacy PropertyGenius -> KeyCollect UID migration FIRST before reading profile or seeding demo property
+        if (userEmail) {
+          try {
+            await migrateLegacyUserDataByEmail(userId, userEmail);
+          } catch {}
+        }
+        migrationSettled = true;
+
         const cloudProfile = await getUserProfile(userId);
         let currentTier = cloudProfile?.subscriptionTier || 'free';
         let renewalDate = cloudProfile?.subscriptionRenewalDate || '';
@@ -1737,10 +1741,11 @@ function AppWrapper() {
         if (cloudProps.length > 0) {
           console.log(`[SaaS Cloud Source] Loaded ${cloudProps.length} real properties from Firestore for ${targetEmail || userId}`);
           let genuineCloudProps = cloudProps.filter(p => !isSampleMockProperty(p));
-          if (!getShowOnboardingDemoProperty()) {
+          const realNonDemoCloudProps = genuineCloudProps.filter(p => !isDemoPropertyItem(p));
+          if (!getShowOnboardingDemoProperty() || realNonDemoCloudProps.length > 0) {
             const demoProps = genuineCloudProps.filter(p => isDemoPropertyItem(p));
             demoProps.forEach(dp => deleteProperty(dp.id).catch(() => {}));
-            genuineCloudProps = genuineCloudProps.filter(p => !isDemoPropertyItem(p));
+            genuineCloudProps = realNonDemoCloudProps;
           }
           setProperties(normalizeProperties(genuineCloudProps));
           safeLocalStorageSetItem('property_genius_data', JSON.stringify(genuineCloudProps));
@@ -4104,7 +4109,7 @@ function AppContent({
                 const voiceUrl = getReminderVoiceUrl(data.itemType || 'default', data.title, data.body);
                 new Notification(data.title || "KeyCollect Alert", {
                   body: data.body || "You have a new message.",
-                  icon: '/assets/aistudio/app-icon_91392580.png',
+                  icon: '/favicon-keycollect.png',
                   sound: isReminderVoiceEnabled() ? voiceUrl : undefined,
                   silent: false
                 } as any);

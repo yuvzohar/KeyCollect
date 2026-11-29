@@ -18,3 +18,7 @@ coverage/
 *.apk
 *.aar
 /*.keystore
+
+# Ignore AI Studio temporary chat attachments / example screenshots
+public/assets/aistudio/
+

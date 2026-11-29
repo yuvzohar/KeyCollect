@@ -23,22 +23,50 @@ service cloud.firestore {
         && request.auth.token.email.lower() == email.lower();
     }
 
-    function isMigratedLegacyOwner(oldUid) {
+    function isVerifiedLegacyUid(legacyUid) {
       return isSignedIn()
         && request.auth.token.email != null
         && request.auth.token.email_verified == true
-        && oldUid is string
-        && oldUid.size() > 0
+        && legacyUid is string
+        && legacyUid.size() > 0
+        && (
+          (exists(/databases/$(database)/documents/users/$(legacyUid))
+            && ('email' in get(/databases/$(database)/documents/users/$(legacyUid)).data)
+            && hasVerifiedEmail(get(/databases/$(database)/documents/users/$(legacyUid)).data.email))
+          || (exists(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower()))
+            && ('userId' in get(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower())).data)
+            && get(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower())).data.userId == legacyUid)
+          || (exists(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower()))
+            && ('legacyUserId' in get(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower())).data)
+            && get(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower())).data.legacyUserId == legacyUid)
+          || (exists(/databases/$(database)/documents/sent_welcome_emails/$(request.auth.token.email.lower()))
+            && ('userId' in get(/databases/$(database)/documents/sent_welcome_emails/$(request.auth.token.email.lower())).data)
+            && get(/databases/$(database)/documents/sent_welcome_emails/$(request.auth.token.email.lower())).data.userId == legacyUid)
+        );
+    }
+
+    function hasLegacyOwnerClaim() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.legacyOwnerUid == oldUid;
+        && ('legacyOwnerUid' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.legacyOwnerUid is string
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.legacyOwnerUid.size() > 0;
+    }
+
+    function currentUserLegacyUid() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.legacyOwnerUid;
     }
 
     function ownsExistingResource() {
       return isSignedIn() && (
-        (resource.data.ownerId is string && resource.data.ownerId == request.auth.uid) ||
-        (resource.data.userId is string && resource.data.userId == request.auth.uid) ||
-        (resource.data.ownerId is string && isMigratedLegacyOwner(resource.data.ownerId)) ||
-        (resource.data.userId is string && isMigratedLegacyOwner(resource.data.userId))
+        resource.data.ownerId == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
+        (hasLegacyOwnerClaim() && (
+          resource.data.ownerId == currentUserLegacyUid() ||
+          resource.data.userId == currentUserLegacyUid()
+        ))
       );
     }
 
@@ -50,15 +78,21 @@ service cloud.firestore {
     }
 
     // Users profiles (strictly owner-scoped, plus verified-email lookup for PropertyGenius -> KeyCollect migration)
+    // Note: list rule avoids calling .lower() on resource.data.email so Firestore's query analyzer approves where('email', '==', ...)
     match /users/{userId} {
-      allow get: if isOwner(userId) || hasVerifiedEmail(resource.data.email);
-      allow list: if isSignedIn() && hasVerifiedEmail(resource.data.email);
+      allow get: if isOwner(userId)
+        || (resource != null && ('email' in resource.data) && hasVerifiedEmail(resource.data.email));
+      allow list: if isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && (
+          resource.data.email == request.auth.token.email ||
+          resource.data.email == request.auth.token.email.lower()
+        );
       allow create, update: if isOwner(userId)
         && (!('legacyOwnerUid' in request.resource.data)
             || request.resource.data.legacyOwnerUid == null
-            || (request.resource.data.legacyOwnerUid is string
-                && exists(/databases/$(database)/documents/users/$(request.resource.data.legacyOwnerUid))
-                && hasVerifiedEmail(get(/databases/$(database)/documents/users/$(request.resource.data.legacyOwnerUid)).data.email)));
+            || isVerifiedLegacyUid(request.resource.data.legacyOwnerUid));
       allow delete: if isOwner(userId);
 
       match /standalone_files/{fileId} {
@@ -78,7 +112,8 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/properties/$(propertyId))
           && (
             get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == request.auth.uid ||
-            isMigratedLegacyOwner(get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId)
+            (hasLegacyOwnerClaim()
+              && get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == currentUserLegacyUid())
           );
       }
     }
@@ -127,7 +162,8 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/standalone_files/$(fileId))
           && (
             get(/databases/$(database)/documents/standalone_files/$(fileId)).data.ownerId == request.auth.uid ||
-            isMigratedLegacyOwner(get(/databases/$(database)/documents/standalone_files/$(fileId)).data.ownerId)
+            (hasLegacyOwnerClaim()
+              && get(/databases/$(database)/documents/standalone_files/$(fileId)).data.ownerId == currentUserLegacyUid())
           );
       }
     }
@@ -135,21 +171,21 @@ service cloud.firestore {
     // Gmail Integrations (keyed by uid or sanitized email doc id)
     match /gmail_integrations/{docId} {
       allow read: if isOwner(docId)
-        || (isSignedIn() && resource != null && resource.data.userId == request.auth.uid)
-        || (isSignedIn() && resource != null && hasVerifiedEmail(resource.data.userEmail))
-        || isMigratedLegacyOwner(docId);
+        || (isSignedIn() && resource != null && ('userId' in resource.data) && resource.data.userId == request.auth.uid)
+        || (isSignedIn() && resource != null && ('userEmail' in resource.data) && hasVerifiedEmail(resource.data.userEmail))
+        || (hasLegacyOwnerClaim() && docId == currentUserLegacyUid());
       allow create, update: if isSignedIn() && (
         docId == request.auth.uid ||
         request.resource.data.userId == request.auth.uid ||
         hasVerifiedEmail(request.resource.data.userEmail)
       );
       allow delete: if isOwner(docId)
-        || (isSignedIn() && resource.data.userId == request.auth.uid);
+        || (isSignedIn() && resource != null && ('userId' in resource.data) && resource.data.userId == request.auth.uid);
     }
 
     // Referral Sources
     match /referral_sources/{userId} {
-      allow read: if isOwner(userId) || isMigratedLegacyOwner(userId);
+      allow read: if isOwner(userId) || (hasLegacyOwnerClaim() && userId == currentUserLegacyUid());
       allow create, update: if isOwner(userId);
       allow delete: if isOwner(userId);
     }

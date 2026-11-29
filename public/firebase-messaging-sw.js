@@ -61,8 +61,8 @@ try {
 
         const notificationOptions = {
           body: notificationBody,
-          icon: payload.notification?.icon || payload.data?.icon || '/assets/aistudio/app-icon_91392580.png',
-          badge: '/assets/aistudio/app-icon_91392580.png',
+          icon: payload.notification?.icon || payload.data?.icon || '/favicon-keycollect.png',
+          badge: '/favicon-keycollect.png',
           sound: voiceSoundUrl,
           silent: false,
           data: {

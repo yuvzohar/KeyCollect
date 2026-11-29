@@ -1,8 +1,8 @@
 import React from 'react';
 import { useLanguage } from '../lib/LanguageContext';
 
-export const KEYCOLLECT_ICON_SRC = '/assets/aistudio/app-icon_91392580.png';
-export const KEYCOLLECT_LOGO_DARK_SRC = '/assets/aistudio/keycollect-logo-dark_fc6a8191.png';
+export const KEYCOLLECT_ICON_SRC = '/favicon-keycollect.png';
+export const KEYCOLLECT_LOGO_DARK_SRC = '/keycollect-logo-dark.png';
 export const KEYCOLLECT_LOGO_LIGHT_SRC = '/keycollect-logo-light.png';
 
 /**
