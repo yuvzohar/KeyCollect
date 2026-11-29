@@ -5272,7 +5272,7 @@ function AppContent({
                 {isSidebarExpanded ? (
                   <div className="min-w-0">
                     <AppWordmark height={28} />
-                    <span className="text-[9px] font-extrabold text-[#54cca3] tracking-[0.18em] uppercase block mt-1.5 leading-none">{t.dashboard.subtitle}</span>
+                    <span className="text-[9px] font-extrabold text-[#54cca3] tracking-[0.12em] uppercase block mt-1.5 leading-none whitespace-nowrap">{t.dashboard.subtitle}</span>
                   </div>
                 ) : (
                   <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center" title={sidebarWelcomeText}>
