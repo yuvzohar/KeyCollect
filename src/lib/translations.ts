@@ -5,6 +5,7 @@ export interface Translations {
   dashboard: {
     title: string;
     subtitle: string;
+    drawerTagline: string;
     addProperty: string;
     totalProperties: string;
     activeTenants: string;
@@ -384,7 +385,8 @@ export const translations: Record<Language, Translations> = {
   en: {
     dashboard: {
       title: "Real Estate",
-      subtitle: "Home for Your Properties",
+      subtitle: "Management Suite",
+      drawerTagline: "Home for Your Properties",
       addProperty: "Add Property",
       totalProperties: "Total Properties",
       activeTenants: "Active Tenants",
@@ -795,7 +797,8 @@ export const translations: Record<Language, Translations> = {
   ru: {
     dashboard: {
       title: "Недвижимость",
-      subtitle: "Дом для вашей недвижимости",
+      subtitle: "Панель управления",
+      drawerTagline: "Дом для вашей недвижимости",
       addProperty: "Добавить объект",
       totalProperties: "Всего объектов",
       activeTenants: "Активные арендаторы",
@@ -1206,7 +1209,8 @@ export const translations: Record<Language, Translations> = {
   fr: {
     dashboard: {
       title: "Immobilier",
-      subtitle: "La maison de vos biens",
+      subtitle: "Suite de Gestion",
+      drawerTagline: "La maison de vos biens",
       addProperty: "Ajouter un bien",
       totalProperties: "Total des biens",
       activeTenants: "Locataires actifs",
@@ -1617,7 +1621,8 @@ export const translations: Record<Language, Translations> = {
   zh: {
     dashboard: {
       title: "房地产",
-      subtitle: "您的房产之家",
+      subtitle: "管理套件",
+      drawerTagline: "您的房产之家",
       addProperty: "添加房产",
       totalProperties: "总房产数",
       activeTenants: "活跃租户",
@@ -2028,7 +2033,8 @@ export const translations: Record<Language, Translations> = {
   he: {
     dashboard: {
       title: "נדל״ן",
-      subtitle: "הבית של הנכסים שלך",
+      subtitle: "פלטפורמת ניהול",
+      drawerTagline: "הבית של הנכסים שלך",
       addProperty: "הוסף נכס",
       totalProperties: "סה״כ נכסים",
       activeTenants: "דיירים פעילים",
@@ -2439,7 +2445,8 @@ export const translations: Record<Language, Translations> = {
   ar: {
     dashboard: {
       title: "العقارات",
-      subtitle: "الموطن لعقاراتك",
+      subtitle: "منظومة الإدارة",
+      drawerTagline: "الموطن لعقاراتك",
       addProperty: "إضافة عقار",
       totalProperties: "إجمالي العقارات",
       activeTenants: "المستأجرون النشطون",
