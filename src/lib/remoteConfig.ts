@@ -11,7 +11,7 @@ import {
 } from 'firebase/remote-config';
 import { useState, useEffect } from 'react';
 import { app, getRemoteConfigInstance, logAnalyticsEvent } from './firebase';
-import { firebaseConfig } from './firebaseConfig';
+import { firebaseConfig, keyCollectAnalyticsConfig } from './firebaseConfig';
 
 // Default values for common app experiments and feature flags
 export const DEFAULT_EXPERIMENT_CONFIG: Record<string, string | boolean | number> = {
@@ -336,17 +336,17 @@ export function trackExperimentGoal(experimentName: string, goalName: string, pa
  * Validates the full Firebase SDK alignment for running A/B testing experiments.
  */
 export function verifyFirebaseABTestingAlignment() {
-  const hasMeasurementId = Boolean(firebaseConfig?.measurementId);
-  const hasProjectId = Boolean(firebaseConfig?.projectId);
-  const hasAppId = Boolean(firebaseConfig?.appId);
-  const hasApiKey = Boolean(firebaseConfig?.apiKey);
+  const hasMeasurementId = Boolean(keyCollectAnalyticsConfig?.measurementId);
+  const hasProjectId = Boolean(keyCollectAnalyticsConfig?.projectId || firebaseConfig?.projectId);
+  const hasAppId = Boolean(keyCollectAnalyticsConfig?.appId || firebaseConfig?.appId);
+  const hasApiKey = Boolean(keyCollectAnalyticsConfig?.apiKey || firebaseConfig?.apiKey);
   const hasGtag = typeof window !== 'undefined' && typeof (window as any).gtag === 'function';
 
   return {
     isAligned: hasMeasurementId && hasProjectId && hasAppId && hasApiKey,
-    projectId: firebaseConfig?.projectId || 'unknown',
-    measurementId: firebaseConfig?.measurementId || 'unknown',
-    appId: firebaseConfig?.appId || 'unknown',
+    projectId: keyCollectAnalyticsConfig?.projectId || firebaseConfig?.projectId || 'unknown',
+    measurementId: keyCollectAnalyticsConfig?.measurementId || 'unknown',
+    appId: keyCollectAnalyticsConfig?.appId || firebaseConfig?.appId || 'unknown',
     hasGtag,
     details: {
       firebaseSDK: "v12.13.0 (Modular)",

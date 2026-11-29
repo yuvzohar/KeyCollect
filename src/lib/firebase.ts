@@ -44,7 +44,7 @@ import {
 } from 'firebase/remote-config';
 import { getDefaultAvatarIcon } from './avatar';
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from './storage';
-import { firebaseConfig } from './firebaseConfig';
+import { firebaseConfig, keyCollectAnalyticsConfig, KEYCOLLECT_MEASUREMENT_ID } from './firebaseConfig';
 
 // Silence Firebase internal logs to prevent noise on constrained environments
 try {
@@ -52,9 +52,12 @@ try {
 } catch (e) {}
 
 let appInstance: any = null;
+let analyticsAppInstance: any = null;
 let dbInstance: any = null;
 let authInstance: any = null;
 let analyticsInstance: Analytics | null = null;
+let analyticsInitSettled = false;
+let pendingAnalyticsUserId: string | null = null;
 let remoteConfigInstance: RemoteConfig | null = null;
 
 // Queued analytics events if dispatched before analytics is ready
@@ -157,33 +160,70 @@ if (isValidConfig) {
   console.warn("Firebase configuration is missing or invalid in firebase-applet-config.json.");
 }
 
-// Resolve and export Firebase Analytics instance (Google Analytics 4)
+// Initialize dedicated Firebase -> KeyCollect app instance for Google Analytics (GA4)
+const isValidAnalyticsConfig = Boolean(
+  keyCollectAnalyticsConfig &&
+  keyCollectAnalyticsConfig.apiKey &&
+  keyCollectAnalyticsConfig.projectId &&
+  keyCollectAnalyticsConfig.appId
+);
+
+if (isValidAnalyticsConfig) {
+  try {
+    analyticsAppInstance = initializeApp(keyCollectAnalyticsConfig, 'keycollect-analytics');
+  } catch (error) {
+    console.warn("Firebase KeyCollect Analytics app initialization notice:", error);
+  }
+}
+
+// Resolve and export Firebase Analytics instance connected to Firebase -> KeyCollect (G-RZ0NQSE3FE)
 export async function getAnalyticsInstance(): Promise<Analytics | null> {
   if (analyticsInstance) return analyticsInstance;
   if (analyticsReadyPromise) return analyticsReadyPromise;
-  if (!appInstance || typeof window === 'undefined') return null;
+  const targetAnalyticsApp = analyticsAppInstance || appInstance;
+  if (!targetAnalyticsApp || typeof window === 'undefined') {
+    analyticsInitSettled = true;
+    return null;
+  }
 
   analyticsReadyPromise = (async () => {
     try {
       const supported = await isAnalyticsSupported().catch(() => false);
-      if (!supported || !appInstance) return null;
+      if (!supported) {
+        analyticsInitSettled = true;
+        flushQueueToGtagFallback();
+        return null;
+      }
 
       // Ensure IndexedDB is healthy and not suffering from FILE_ERROR_NO_SPACE or transaction aborts
       const idbHealthy = await isIndexedDbHealthy().catch(() => false);
       if (!idbHealthy) {
-        console.log("[Firebase Analytics] IndexedDB unavailable or storage constrained; using GA4 gtag and Firestore direct tracking instead.");
+        console.log("[Firebase Analytics] IndexedDB unavailable or storage constrained; using GA4 gtag direct tracking for KeyCollect:", KEYCOLLECT_MEASUREMENT_ID);
+        analyticsInitSettled = true;
+        flushQueueToGtagFallback();
         return null;
       }
 
       try {
-        analyticsInstance = getAnalytics(appInstance);
+        analyticsInstance = getAnalytics(targetAnalyticsApp);
+        analytics = analyticsInstance;
       } catch (getErr) {
         if (typeof window !== 'undefined') {
           (window as any).__pg_idb_unhealthy = true;
         }
+        analyticsInitSettled = true;
+        flushQueueToGtagFallback();
         return null;
       }
-      
+
+      analyticsInitSettled = true;
+
+      if (pendingAnalyticsUserId) {
+        try {
+          setUserId(analyticsInstance, pendingAnalyticsUserId);
+        } catch {}
+      }
+
       // Flush any queued analytics events that were dispatched before SDK was ready
       while (analyticsEventQueue.length > 0) {
         const item = analyticsEventQueue.shift();
@@ -193,21 +233,48 @@ export async function getAnalyticsInstance(): Promise<Analytics | null> {
           } catch {}
         }
       }
-      
+
       // Dispatch app_open / session event to guarantee immediate GA4 / Firebase stream activity
       try {
-        logEvent(analyticsInstance, 'app_open', { platform: 'web', app_id: firebaseConfig.appId });
+        logEvent(analyticsInstance, 'app_open', {
+          platform: 'web',
+          app_id: keyCollectAnalyticsConfig.appId
+        });
       } catch {}
 
-      console.log("[Firebase Analytics] Google Analytics 4 initialized successfully with measurement ID:", firebaseConfig.measurementId);
+      console.log(
+        "[Firebase Analytics] Connected to Firebase -> KeyCollect Analytics:",
+        keyCollectAnalyticsConfig.projectId,
+        keyCollectAnalyticsConfig.measurementId
+      );
       return analyticsInstance;
     } catch (err) {
+      analyticsInitSettled = true;
+      flushQueueToGtagFallback();
       console.warn("Firebase getAnalytics initialization notice (non-fatal):", err);
     }
     return null;
   })();
 
   return analyticsReadyPromise;
+}
+
+function flushQueueToGtagFallback() {
+  if (typeof window === 'undefined' || typeof (window as any).gtag !== 'function') {
+    analyticsEventQueue.length = 0;
+    return;
+  }
+  while (analyticsEventQueue.length > 0) {
+    const item = analyticsEventQueue.shift();
+    if (item) {
+      try {
+        (window as any).gtag('event', item.eventName, {
+          ...item.params,
+          send_to: KEYCOLLECT_MEASUREMENT_ID
+        });
+      } catch {}
+    }
+  }
 }
 
 // Resolve and export Firebase Remote Config instance for A/B Testing experiments
@@ -259,17 +326,21 @@ export async function getRemoteConfigInstance(): Promise<RemoteConfig | null> {
 }
 
 // Bootstrap Analytics and Remote Config in the browser environment
-if (typeof window !== 'undefined' && appInstance) {
-  getAnalyticsInstance().catch(() => {});
-  getRemoteConfigInstance().then((rc) => {
-    if (rc) {
-      fetchAndActivate(rc).then((activated) => {
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('firebase_remote_config_updated', { detail: { activated } }));
-        }
-      }).catch(() => {});
-    }
-  }).catch(() => {});
+if (typeof window !== 'undefined') {
+  if (analyticsAppInstance || appInstance) {
+    getAnalyticsInstance().catch(() => {});
+  }
+  if (appInstance) {
+    getRemoteConfigInstance().then((rc) => {
+      if (rc) {
+        fetchAndActivate(rc).then((activated) => {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('firebase_remote_config_updated', { detail: { activated } }));
+          }
+        }).catch(() => {});
+      }
+    }).catch(() => {});
+  }
 }
 
 // Initialize Firestore with specific database ID: ai-studio-a3b4b3f0-6516-4172-b5de-0d9e11ef37a7
@@ -321,7 +392,8 @@ if (appInstance) {
 export const db = dbInstance;
 export const auth = authInstance;
 export const app = appInstance;
-export const analytics = analyticsInstance;
+export const analyticsApp = analyticsAppInstance;
+export let analytics: Analytics | null = analyticsInstance;
 export const remoteConfig = remoteConfigInstance;
 
 let googleProviderInstance: any = null;
@@ -353,9 +425,17 @@ export function onAuthStateChanged(authObj: any, callback: (user: any) => void) 
   const targetAuth = authInstance || authObj;
   
   const wrappedCallback = (user: any) => {
-    if (user && analyticsInstance) {
+    pendingAnalyticsUserId = user?.uid || null;
+    if (analyticsInstance) {
       try {
-        setUserId(analyticsInstance, user.uid);
+        setUserId(analyticsInstance, pendingAnalyticsUserId);
+      } catch {}
+    } else if (typeof window !== 'undefined' && typeof (window as any).gtag === 'function') {
+      try {
+        (window as any).gtag('config', KEYCOLLECT_MEASUREMENT_ID, {
+          user_id: pendingAnalyticsUserId || undefined,
+          send_page_view: false
+        });
       } catch {}
     }
     try {
@@ -529,7 +609,7 @@ export function logAnalyticsEvent(eventName: string, params?: Record<string, any
     }
   }
 
-  // 1. Firebase Analytics Reporting
+  // 1. Firebase -> KeyCollect Analytics SDK (with GA4 gtag fallback when SDK cannot initialize)
   if (analyticsInstance) {
     try {
       logEvent(analyticsInstance, eventName, cleanParams);
@@ -537,19 +617,22 @@ export function logAnalyticsEvent(eventName: string, params?: Record<string, any
     } catch (err: any) {
       console.warn("Failed to log analytics event to Firebase Analytics:", err?.message || err);
     }
-  } else {
-    // Queue event until analytics promise resolves
+  } else if (!analyticsInitSettled) {
+    // Queue event until KeyCollect Analytics SDK initialization finishes
     analyticsEventQueue.push({ eventName, params: cleanParams });
     console.log(`[Queued Analytics Event] ${eventName}`, cleanParams);
-  }
-
-  // 2. Google Analytics 4 (GA4) Direct gtag Dispatch for Real-Time A/B Testing Verification
-  try {
-    if (typeof window !== 'undefined' && typeof (window as any).gtag === 'function') {
-      (window as any).gtag('event', eventName, cleanParams);
+  } else {
+    // 2. Google Analytics 4 (GA4) Direct gtag Fallback when IndexedDB/Analytics SDK is unavailable
+    try {
+      if (typeof window !== 'undefined' && typeof (window as any).gtag === 'function') {
+        (window as any).gtag('event', eventName, {
+          ...cleanParams,
+          send_to: KEYCOLLECT_MEASUREMENT_ID
+        });
+      }
+    } catch (gtagErr) {
+      // Non-blocking
     }
-  } catch (gtagErr) {
-    // Non-blocking
   }
 
   // 3. Real-time Firestore Reporting (Collection: 'analytics_events')
