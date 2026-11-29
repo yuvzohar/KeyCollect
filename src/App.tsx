@@ -970,6 +970,13 @@ function AppWrapper() {
           // 2. Automatically fetch user's genuine data from Firestore in background
           (async () => {
             try {
+              const isGuest = user.uid === 'guest-demo-user-123' || user.isAnonymous || !user.email;
+              if (!isGuest && user.email) {
+                try {
+                  await migrateLegacyUserDataByEmail(user.uid, user.email);
+                } catch {}
+              }
+
               const fetchPromise = Promise.all([
                 getProperties(user.uid, user.email || undefined),
                 getTenants(user.uid, user.email || undefined),
@@ -981,7 +988,14 @@ function AppWrapper() {
               );
               const [cloudProps, cloudTenantsList, cloudContactsList, cloudSuppliersList] = await Promise.race([fetchPromise, timeoutPromise]);
 
-              const realProps = (cloudProps || []).filter(p => !isSampleMockProperty(p));
+              let realProps = (cloudProps || []).filter(p => !isSampleMockProperty(p));
+              const realNonDemoProps = realProps.filter(p => !isDemoPropertyItem(p));
+              if (!getShowOnboardingDemoProperty() || realNonDemoProps.length > 0) {
+                realProps.filter(p => isDemoPropertyItem(p)).forEach(dp => {
+                  deleteProperty(dp.id).catch(() => {});
+                });
+                realProps = realNonDemoProps;
+              }
               const realTenants = (cloudTenantsList || []).filter(t => !isSampleMockProperty(t));
               const realContacts = deduplicateContacts((cloudContactsList || []).filter(c => !isSampleMockProperty(c)));
               const realSuppliers = getUniqueSuppliers((cloudSuppliersList || []).filter(s => !isSampleMockProperty(s)));
@@ -1047,7 +1061,6 @@ function AppWrapper() {
                 }
               }
 
-              const isGuest = user.uid === 'guest-demo-user-123' || user.isAnonymous || !user.email;
               const resolvedProps = resolvePropertiesWithDemo(sortedProps, user.uid, isGuest, getShowOnboardingDemoProperty());
               if (!isGuest && resolvedProps.length > sortedProps.length) {
                 const demoProp = resolvedProps.find(p => isDemoPropertyItem(p));

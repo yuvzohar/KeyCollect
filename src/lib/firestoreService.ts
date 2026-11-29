@@ -638,21 +638,21 @@ export function resolveTargetOwners(userId: string, _userEmail?: string): string
   return trimmed ? [trimmed] : [];
 }
 
-export async function getProperties(userId: string, userEmail?: string): Promise<any[]> {
+export async function getProperties(userId: string, _userEmail?: string): Promise<any[]> {
   if (!db || !userId) return [];
   const path = 'properties';
   try {
     const list: any[] = [];
     const seenIds = new Set<string>();
-    const targetOwners = resolveTargetOwners(userId, userEmail);
+    const cleanUid = userId.trim();
 
-    if (targetOwners.length > 0) {
+    if (cleanUid) {
       try {
-        const q = query(collection(db, 'properties'), where('ownerId', 'in', targetOwners));
+        const q = query(collection(db, 'properties'), where('ownerId', '==', cleanUid));
         const snap = await getDocs(q);
         snap.forEach(docSnap => {
           const data = docSnap.data();
-          if (data.ownerId !== userId) return;
+          if (data.ownerId !== cleanUid) return;
           const docId = data.id || docSnap.id;
           if (docId && !seenIds.has(docId)) {
             seenIds.add(docId);
@@ -660,19 +660,17 @@ export async function getProperties(userId: string, userEmail?: string): Promise
           }
         });
       } catch (err) {
-        console.warn(`[getProperties] query ownerId 'in' notice:`, err);
+        console.warn(`[getProperties] query ownerId '==' notice:`, err);
       }
-    }
 
-    // Also check for legacy 'userId' field strictly matching this exact userId
-    if (targetOwners.length > 0) {
+      // Also check for legacy 'userId' field strictly matching this exact userId
       try {
-        const qLegacy = query(collection(db, 'properties'), where('userId', 'in', targetOwners));
+        const qLegacy = query(collection(db, 'properties'), where('userId', '==', cleanUid));
         const snap = await getDocs(qLegacy);
         snap.forEach(docSnap => {
           const data = docSnap.data();
-          if (data.ownerId && data.ownerId !== userId) return;
-          if (data.userId !== userId) return;
+          if (data.ownerId && data.ownerId !== cleanUid) return;
+          if (data.userId !== cleanUid) return;
           const docId = data.id || docSnap.id;
           if (docId && !seenIds.has(docId)) {
             seenIds.add(docId);
@@ -819,21 +817,21 @@ export async function deleteContact(contactId: string, contactEmail?: string, us
   }
 }
 
-export async function getContacts(userId: string, userEmail?: string): Promise<any[]> {
+export async function getContacts(userId: string, _userEmail?: string): Promise<any[]> {
   if (!db || !userId) return [];
   const path = 'contacts';
   try {
     const list: any[] = [];
     const seenIds = new Set<string>();
-    const targetOwners = resolveTargetOwners(userId, userEmail);
+    const cleanUid = userId.trim();
 
-    if (targetOwners.length > 0) {
+    if (cleanUid) {
       try {
-        const q = query(collection(db, 'contacts'), where('ownerId', 'in', targetOwners));
+        const q = query(collection(db, 'contacts'), where('ownerId', '==', cleanUid));
         const snap = await getDocs(q);
         snap.forEach(docSnap => {
           const data = docSnap.data();
-          if (data.ownerId !== userId) return;
+          if (data.ownerId !== cleanUid) return;
           const docId = docSnap.id;
           if (docId && !seenIds.has(docId)) {
             seenIds.add(docId);
@@ -841,7 +839,7 @@ export async function getContacts(userId: string, userEmail?: string): Promise<a
           }
         });
       } catch (err) {
-        console.warn(`[getContacts] query ownerId 'in' notice:`, err);
+        console.warn(`[getContacts] query ownerId '==' notice:`, err);
       }
     }
 
@@ -879,21 +877,21 @@ export async function deleteTenant(tenantId: string): Promise<void> {
   }
 }
 
-export async function getTenants(userId: string, userEmail?: string): Promise<any[]> {
+export async function getTenants(userId: string, _userEmail?: string): Promise<any[]> {
   if (!db || !userId) return [];
   const path = 'tenants';
   try {
     const list: any[] = [];
     const seenIds = new Set<string>();
-    const targetOwners = resolveTargetOwners(userId, userEmail);
+    const cleanUid = userId.trim();
 
-    if (targetOwners.length > 0) {
+    if (cleanUid) {
       try {
-        const q = query(collection(db, 'tenants'), where('ownerId', 'in', targetOwners));
+        const q = query(collection(db, 'tenants'), where('ownerId', '==', cleanUid));
         const snap = await getDocs(q);
         snap.forEach(docSnap => {
           const data = docSnap.data();
-          if (data.ownerId !== userId) return;
+          if (data.ownerId !== cleanUid) return;
           const docId = data.id || docSnap.id;
           if (docId && !seenIds.has(docId)) {
             seenIds.add(docId);
@@ -901,7 +899,7 @@ export async function getTenants(userId: string, userEmail?: string): Promise<an
           }
         });
       } catch (err) {
-        console.warn(`[getTenants] query ownerId 'in' notice:`, err);
+        console.warn(`[getTenants] query ownerId '==' notice:`, err);
       }
     }
 
@@ -938,50 +936,46 @@ export async function deleteSupplier(supplierId: string): Promise<void> {
   }
 }
 
-export async function getSuppliers(userId: string, userEmail?: string): Promise<any[]> {
+export async function getSuppliers(userId: string, _userEmail?: string): Promise<any[]> {
   if (!db || !userId) return [];
   const path = 'services';
   try {
     const list: any[] = [];
     const seenIds = new Set<string>();
-    const targetOwners = resolveTargetOwners(userId, userEmail);
+    const cleanUid = userId.trim();
 
-    if (targetOwners.length > 0) {
-      // Chunk into batches of 10 to satisfy Firestore 'in' limit (max 30)
-      for (let i = 0; i < targetOwners.length; i += 10) {
-        const batch = targetOwners.slice(i, i + 10);
-        try {
-          const qOwner = query(collection(db, 'services'), where('ownerId', 'in', batch));
-          const snapOwner = await getDocs(qOwner);
-          snapOwner.forEach(docSnap => {
-            const data = docSnap.data();
-            if (data.ownerId !== userId) return;
-            const docId = data.id || docSnap.id;
-            if (docId && !seenIds.has(docId)) {
-              seenIds.add(docId);
-              list.push({ ...data, id: docId });
-            }
-          });
-        } catch (err) {
-          console.warn(`[getSuppliers] query ownerId 'in' notice:`, err);
-        }
+    if (cleanUid) {
+      try {
+        const qOwner = query(collection(db, 'services'), where('ownerId', '==', cleanUid));
+        const snapOwner = await getDocs(qOwner);
+        snapOwner.forEach(docSnap => {
+          const data = docSnap.data();
+          if (data.ownerId !== cleanUid) return;
+          const docId = data.id || docSnap.id;
+          if (docId && !seenIds.has(docId)) {
+            seenIds.add(docId);
+            list.push({ ...data, id: docId });
+          }
+        });
+      } catch (err) {
+        console.warn(`[getSuppliers] query ownerId '==' notice:`, err);
+      }
 
-        try {
-          const qUser = query(collection(db, 'services'), where('userId', 'in', batch));
-          const snapUser = await getDocs(qUser);
-          snapUser.forEach(docSnap => {
-            const data = docSnap.data();
-            if (data.ownerId && data.ownerId !== userId) return;
-            if (data.userId !== userId) return;
-            const docId = data.id || docSnap.id;
-            if (docId && !seenIds.has(docId)) {
-              seenIds.add(docId);
-              list.push({ ...data, id: docId });
-            }
-          });
-        } catch {
-          // Non-fatal
-        }
+      try {
+        const qUser = query(collection(db, 'services'), where('userId', '==', cleanUid));
+        const snapUser = await getDocs(qUser);
+        snapUser.forEach(docSnap => {
+          const data = docSnap.data();
+          if (data.ownerId && data.ownerId !== cleanUid) return;
+          if (data.userId !== cleanUid) return;
+          const docId = data.id || docSnap.id;
+          if (docId && !seenIds.has(docId)) {
+            seenIds.add(docId);
+            list.push({ ...data, id: docId });
+          }
+        });
+      } catch {
+        // Non-fatal
       }
     }
 
@@ -1188,15 +1182,15 @@ export async function getStandaloneFiles(userId: string, userEmail?: string): Pr
   try {
     const list: any[] = [];
     const seenIds = new Set<string>();
-    const targetOwners = resolveTargetOwners(userId, userEmail);
+    const cleanUid = userId.trim();
 
-    if (targetOwners.length > 0) {
+    if (cleanUid) {
       try {
-        const q = query(collection(db, 'standalone_files'), where('ownerId', 'in', targetOwners));
+        const q = query(collection(db, 'standalone_files'), where('ownerId', '==', cleanUid));
         const snap = await getDocs(q);
         snap.forEach(docSnap => {
           const data = docSnap.data();
-          if (data.ownerId !== userId) return;
+          if (data.ownerId !== cleanUid) return;
           const docId = data.id || docSnap.id;
           if (docId && !seenIds.has(docId)) {
             seenIds.add(docId);
@@ -1204,7 +1198,7 @@ export async function getStandaloneFiles(userId: string, userEmail?: string): Pr
           }
         });
       } catch (err) {
-        console.warn(`[getStandaloneFiles] query ownerId 'in' notice:`, err);
+        console.warn(`[getStandaloneFiles] query ownerId '==' notice:`, err);
       }
     }
 
@@ -1384,12 +1378,14 @@ export async function saveReferralSource(
   }
 }
 
-const legacyMigrationRunCache = new Set<string>();
+const legacyMigrationInFlight = new Map<string, Promise<boolean>>();
+const legacyMigrationCompletedCache = new Set<string>();
 
 /**
  * Automatically re-links cloned PropertyGenius Firestore records (which were keyed
  * by the user's previous PropertyGenius Auth UID) to their new KeyCollect Auth UID
- * using their verified email address. Idempotent and runs at most once per user.
+ * using their verified email address. Concurrent callers share the same in-flight
+ * promise so initial hydration and onSnapshot seeding always wait for completion.
  */
 export async function migrateLegacyUserDataByEmail(
   newUserId: string,
@@ -1400,80 +1396,75 @@ export async function migrateLegacyUserDataByEmail(
   if (!cleanEmail || !cleanEmail.includes('@')) return false;
 
   const cacheKey = `${newUserId}:${cleanEmail}`;
-  if (legacyMigrationRunCache.has(cacheKey)) return false;
-  legacyMigrationRunCache.add(cacheKey);
+  if (legacyMigrationCompletedCache.has(cacheKey)) return false;
 
-  const LEGACY_MIGRATION_VERSION = 2;
+  const existingPromise = legacyMigrationInFlight.get(cacheKey);
+  if (existingPromise) {
+    return existingPromise;
+  }
 
-  try {
-    // 1. Check if this new KeyCollect UID already completed v2 migration
-    const newUserRef = doc(db, 'users', newUserId);
-    const newUserSnap = await getDoc(newUserRef);
-    const existingNewData = newUserSnap.exists() ? newUserSnap.data() : null;
-    if (
-      existingNewData?.legacyMigrationCompletedAt &&
-      (existingNewData?.legacyMigrationVersion ?? 1) >= LEGACY_MIGRATION_VERSION
-    ) {
-      return false;
-    }
-
-    // 2. Discover any legacy UID(s) matching this verified email across all identity collections
-    const legacyUids = new Set<string>();
-    let legacyProfileData: Record<string, any> | null = null;
-
-    if (typeof existingNewData?.legacyOwnerUid === 'string' && existingNewData.legacyOwnerUid && existingNewData.legacyOwnerUid !== newUserId) {
-      legacyUids.add(existingNewData.legacyOwnerUid);
-    }
+  const runPromise = (async (): Promise<boolean> => {
+    const LEGACY_MIGRATION_VERSION = 3;
 
     try {
-      const regSnap = await getDoc(doc(db, 'registered_emails', cleanEmail));
-      if (regSnap.exists()) {
-        const regData = regSnap.data();
-        if (typeof regData?.userId === 'string' && regData.userId && regData.userId !== newUserId) {
-          legacyUids.add(regData.userId);
-        }
-        if (typeof regData?.legacyUserId === 'string' && regData.legacyUserId && regData.legacyUserId !== newUserId) {
-          legacyUids.add(regData.legacyUserId);
-        }
+      // 1. Check if this new KeyCollect UID already completed v3 migration cleanly
+      const newUserRef = doc(db, 'users', newUserId);
+      const newUserSnap = await getDoc(newUserRef);
+      const existingNewData = newUserSnap.exists() ? newUserSnap.data() : null;
+      if (
+        existingNewData?.legacyMigrationCompletedAt &&
+        (existingNewData?.legacyMigrationVersion ?? 1) >= LEGACY_MIGRATION_VERSION
+      ) {
+        legacyMigrationCompletedCache.add(cacheKey);
+        return false;
       }
-    } catch (err) {
-      console.warn('[Firestore Migration] registered_emails lookup notice:', err);
-    }
 
-    try {
-      const sentSnap = await getDoc(doc(db, 'sent_welcome_emails', cleanEmail));
-      if (sentSnap.exists()) {
-        const sentUid = sentSnap.data()?.userId;
-        if (typeof sentUid === 'string' && sentUid && sentUid !== newUserId) {
-          legacyUids.add(sentUid);
-        }
+      // 2. Discover any legacy UID(s) matching this verified email across all identity collections
+      const legacyUids = new Set<string>();
+      let legacyProfileData: Record<string, any> | null = null;
+
+      if (typeof existingNewData?.legacyOwnerUid === 'string' && existingNewData.legacyOwnerUid && existingNewData.legacyOwnerUid !== newUserId) {
+        legacyUids.add(existingNewData.legacyOwnerUid);
       }
-    } catch (err) {
-      console.warn('[Firestore Migration] sent_welcome_emails lookup notice:', err);
-    }
-
-    try {
-      const qUsers = query(collection(db, 'users'), where('email', '==', cleanEmail));
-      const usersSnap = await getDocs(qUsers);
-      usersSnap.forEach((d) => {
-        if (d.id !== newUserId) {
-          legacyUids.add(d.id);
-          if (!legacyProfileData) {
-            legacyProfileData = d.data();
+      if (Array.isArray(existingNewData?.legacyOwnerUids)) {
+        for (const uidItem of existingNewData.legacyOwnerUids) {
+          if (typeof uidItem === 'string' && uidItem && uidItem !== newUserId) {
+            legacyUids.add(uidItem);
           }
         }
-      });
-    } catch (err) {
-      console.warn('[Firestore Migration] users email query notice:', err);
-    }
+      }
 
-    // Also try exact original casing in case legacy profile stored mixed-case email
-    const rawEmail = userEmail.trim();
-    if (rawEmail !== cleanEmail) {
       try {
-        const qUsersRaw = query(collection(db, 'users'), where('email', '==', rawEmail));
-        const usersSnapRaw = await getDocs(qUsersRaw);
-        usersSnapRaw.forEach((d) => {
+        const regSnap = await getDoc(doc(db, 'registered_emails', cleanEmail));
+        if (regSnap.exists()) {
+          const regData = regSnap.data();
+          if (typeof regData?.userId === 'string' && regData.userId && regData.userId !== newUserId) {
+            legacyUids.add(regData.userId);
+          }
+          if (typeof regData?.legacyUserId === 'string' && regData.legacyUserId && regData.legacyUserId !== newUserId) {
+            legacyUids.add(regData.legacyUserId);
+          }
+        }
+      } catch (err) {
+        console.warn('[Firestore Migration] registered_emails lookup notice:', err);
+      }
+
+      try {
+        const sentSnap = await getDoc(doc(db, 'sent_welcome_emails', cleanEmail));
+        if (sentSnap.exists()) {
+          const sentUid = sentSnap.data()?.userId;
+          if (typeof sentUid === 'string' && sentUid && sentUid !== newUserId) {
+            legacyUids.add(sentUid);
+          }
+        }
+      } catch (err) {
+        console.warn('[Firestore Migration] sent_welcome_emails lookup notice:', err);
+      }
+
+      try {
+        const qUsers = query(collection(db, 'users'), where('email', '==', cleanEmail));
+        const usersSnap = await getDocs(qUsers);
+        usersSnap.forEach((d) => {
           if (d.id !== newUserId) {
             legacyUids.add(d.id);
             if (!legacyProfileData) {
@@ -1482,210 +1473,290 @@ export async function migrateLegacyUserDataByEmail(
           }
         });
       } catch (err) {
-        console.warn('[Firestore Migration] users raw-email query notice:', err);
+        console.warn('[Firestore Migration] users email query notice:', err);
       }
-    }
 
-    if (legacyUids.size === 0) {
-      return false;
-    }
-
-    const legacyUidList = Array.from(legacyUids);
-    const primaryLegacyUid = legacyUidList[0];
-
-    // If we found legacy UID via registered_emails / sent_welcome_emails, try reading its profile doc
-    if (!legacyProfileData) {
-      for (const oldUid of legacyUidList) {
+      // Also try exact original casing in case legacy profile stored mixed-case email
+      const rawEmail = userEmail.trim();
+      if (rawEmail !== cleanEmail) {
         try {
-          const legacyProfileSnap = await getDoc(doc(db, 'users', oldUid));
-          if (legacyProfileSnap.exists()) {
-            legacyProfileData = legacyProfileSnap.data();
-            break;
-          }
-        } catch {}
-      }
-    }
-
-    const now = new Date().toISOString();
-    const ownerCollections = [
-      'properties',
-      'contacts',
-      'tenants',
-      'services',
-      'document_scans',
-      'standalone_files',
-    ];
-
-    let migratedPropertiesCount = 0;
-    let migratedTotalCount = 0;
-
-    // 3. Re-link ownerId across all user-owned collections for each verified legacy UID
-    for (const oldUid of legacyUidList) {
-      // Record current legacyOwnerUid on the new user doc first so Firestore rules authorize reclaiming
-      await setDoc(
-        newUserRef,
-        {
-          ...(legacyProfileData || {}),
-          ...(existingNewData || {}),
-          email: cleanEmail,
-          legacyOwnerUid: oldUid,
-          legacyOwnerUids: legacyUidList,
-          migratedFromLegacyUid: primaryLegacyUid,
-          updatedAt: now,
-        },
-        { merge: true }
-      );
-
-      for (const colName of ownerCollections) {
-        try {
-          const qOwner = query(collection(db, colName), where('ownerId', '==', oldUid));
-          const snap = await getDocs(qOwner);
-          const writes: Promise<any>[] = [];
-          snap.forEach((d) => {
-            migratedTotalCount++;
-            if (colName === 'properties') {
-              const pData = d.data();
-              if (!pData?.isDemo && !String(d.id || '').startsWith('demo-property-')) {
-                migratedPropertiesCount++;
+          const qUsersRaw = query(collection(db, 'users'), where('email', '==', rawEmail));
+          const usersSnapRaw = await getDocs(qUsersRaw);
+          usersSnapRaw.forEach((d) => {
+            if (d.id !== newUserId) {
+              legacyUids.add(d.id);
+              if (!legacyProfileData) {
+                legacyProfileData = d.data();
               }
             }
-            writes.push(
-              setDoc(
-                doc(db, colName, d.id),
-                {
-                  ownerId: newUserId,
-                  legacyOwnerId: oldUid,
-                  updatedAt: now,
-                },
-                { merge: true }
-              ).catch((wErr) => {
-                console.warn(`[Firestore Migration] Failed re-linking ${colName}/${d.id}:`, wErr);
-              })
-            );
           });
-          if (writes.length > 0) {
-            await Promise.allSettled(writes);
-          }
-        } catch (qErr) {
-          console.warn(`[Firestore Migration] Query ${colName} (ownerId=${oldUid}) notice:`, qErr);
+        } catch (err) {
+          console.warn('[Firestore Migration] users raw-email query notice:', err);
+        }
+      }
+
+      if (legacyUids.size === 0) {
+        legacyMigrationCompletedCache.add(cacheKey);
+        return false;
+      }
+
+      const legacyUidList = Array.from(legacyUids);
+      const primaryLegacyUid = legacyUidList[0];
+
+      // If we found legacy UID via registered_emails / sent_welcome_emails, try reading its profile doc
+      if (!legacyProfileData) {
+        for (const oldUid of legacyUidList) {
+          try {
+            const legacyProfileSnap = await getDoc(doc(db, 'users', oldUid));
+            if (legacyProfileSnap.exists()) {
+              legacyProfileData = legacyProfileSnap.data();
+              break;
+            }
+          } catch {}
+        }
+      }
+
+      const now = new Date().toISOString();
+      const ownerCollections = [
+        'properties',
+        'contacts',
+        'tenants',
+        'services',
+        'document_scans',
+        'standalone_files',
+      ];
+
+      let migratedPropertiesCount = 0;
+      let migratedTotalCount = 0;
+      let failedOperationsCount = 0;
+
+      // 3. Re-link ownerId across all user-owned collections for each verified legacy UID
+      for (const oldUid of legacyUidList) {
+        // Record current legacyOwnerUid on the new user doc first so Firestore rules authorize reclaiming
+        try {
+          await setDoc(
+            newUserRef,
+            {
+              ...(legacyProfileData || {}),
+              ...(existingNewData || {}),
+              email: cleanEmail,
+              legacyOwnerUid: oldUid,
+              legacyOwnerUids: legacyUidList,
+              migratedFromLegacyUid: primaryLegacyUid,
+              updatedAt: now,
+            },
+            { merge: true }
+          );
+        } catch (claimErr) {
+          failedOperationsCount++;
+          console.warn(`[Firestore Migration] Failed setting legacyOwnerUid=${oldUid} on users/${newUserId}:`, claimErr);
+          continue;
         }
 
-        if (colName === 'properties' || colName === 'services') {
+        for (const colName of ownerCollections) {
           try {
-            const qLegacyUser = query(collection(db, colName), where('userId', '==', oldUid));
-            const snapLegacy = await getDocs(qLegacyUser);
-            const writes: Promise<any>[] = [];
-            snapLegacy.forEach((d) => {
-              migratedTotalCount++;
-              if (colName === 'properties') {
-                const pData = d.data();
-                if (!pData?.isDemo && !String(d.id || '').startsWith('demo-property-')) {
-                  migratedPropertiesCount++;
-                }
-              }
+            const qOwner = query(collection(db, colName), where('ownerId', '==', oldUid));
+            const snap = await getDocs(qOwner);
+            const writes: Promise<void>[] = [];
+            snap.forEach((d) => {
+              const pData = d.data();
+              const isRealProperty =
+                colName === 'properties' &&
+                !pData?.isDemo &&
+                !pData?.isDemoProperty &&
+                !String(d.id || '').startsWith('demo-property-') &&
+                !String(d.id || '').startsWith('prop-demo-');
               writes.push(
                 setDoc(
                   doc(db, colName, d.id),
                   {
                     ownerId: newUserId,
-                    userId: newUserId,
                     legacyOwnerId: oldUid,
                     updatedAt: now,
                   },
                   { merge: true }
-                ).catch((wErr) => {
-                  console.warn(`[Firestore Migration] Failed re-linking legacy userId ${colName}/${d.id}:`, wErr);
-                })
+                )
+                  .then(() => {
+                    migratedTotalCount++;
+                    if (isRealProperty) {
+                      migratedPropertiesCount++;
+                    }
+                  })
+                  .catch((wErr) => {
+                    failedOperationsCount++;
+                    console.warn(`[Firestore Migration] Failed re-linking ${colName}/${d.id}:`, wErr);
+                  })
               );
             });
             if (writes.length > 0) {
               await Promise.allSettled(writes);
             }
           } catch (qErr) {
-            console.warn(`[Firestore Migration] Query ${colName} (userId=${oldUid}) notice:`, qErr);
+            failedOperationsCount++;
+            console.warn(`[Firestore Migration] Query ${colName} (ownerId=${oldUid}) notice:`, qErr);
+          }
+
+          if (colName === 'properties' || colName === 'services') {
+            try {
+              const qLegacyUser = query(collection(db, colName), where('userId', '==', oldUid));
+              const snapLegacy = await getDocs(qLegacyUser);
+              const writes: Promise<void>[] = [];
+              snapLegacy.forEach((d) => {
+                const pData = d.data();
+                const isRealProperty =
+                  colName === 'properties' &&
+                  !pData?.isDemo &&
+                  !pData?.isDemoProperty &&
+                  !String(d.id || '').startsWith('demo-property-') &&
+                  !String(d.id || '').startsWith('prop-demo-');
+                writes.push(
+                  setDoc(
+                    doc(db, colName, d.id),
+                    {
+                      ownerId: newUserId,
+                      userId: newUserId,
+                      legacyOwnerId: oldUid,
+                      updatedAt: now,
+                    },
+                    { merge: true }
+                  )
+                    .then(() => {
+                      migratedTotalCount++;
+                      if (isRealProperty) {
+                        migratedPropertiesCount++;
+                      }
+                    })
+                    .catch((wErr) => {
+                      failedOperationsCount++;
+                      console.warn(`[Firestore Migration] Failed re-linking legacy userId ${colName}/${d.id}:`, wErr);
+                    })
+                );
+              });
+              if (writes.length > 0) {
+                await Promise.allSettled(writes);
+              }
+            } catch (qErr) {
+              console.warn(`[Firestore Migration] Query ${colName} (userId=${oldUid}) notice:`, qErr);
+            }
           }
         }
+
+        // Copy legacy users/{oldUid}/standalone_files subcollection docs if any
+        try {
+          const legacyFilesSnap = await getDocs(collection(db, 'users', oldUid, 'standalone_files'));
+          for (const d of legacyFilesSnap.docs) {
+            const fData = d.data();
+            const docId = fData.id || d.id;
+            try {
+              await setDoc(
+                doc(db, 'standalone_files', docId),
+                { ...fData, id: docId, ownerId: newUserId, legacyOwnerId: oldUid, updatedAt: now },
+                { merge: true }
+              );
+              migratedTotalCount++;
+            } catch {}
+          }
+        } catch {}
+
+        // Copy per-UID singleton docs (gmail_integrations, referral_sources)
+        try {
+          const gmailSnap = await getDoc(doc(db, 'gmail_integrations', oldUid));
+          if (gmailSnap.exists()) {
+            await setDoc(
+              doc(db, 'gmail_integrations', newUserId),
+              { ...gmailSnap.data(), userId: newUserId, updatedAt: now },
+              { merge: true }
+            );
+            migratedTotalCount++;
+          }
+        } catch {}
+
+        try {
+          const refSnap = await getDoc(doc(db, 'referral_sources', oldUid));
+          if (refSnap.exists()) {
+            await setDoc(
+              doc(db, 'referral_sources', newUserId),
+              { ...refSnap.data(), userId: newUserId, updatedAt: now },
+              { merge: true }
+            );
+            migratedTotalCount++;
+          }
+        } catch {}
       }
 
-      // Copy per-UID singleton docs (gmail_integrations, referral_sources)
-      try {
-        const gmailSnap = await getDoc(doc(db, 'gmail_integrations', oldUid));
-        if (gmailSnap.exists()) {
-          await setDoc(
-            doc(db, 'gmail_integrations', newUserId),
-            { ...gmailSnap.data(), userId: newUserId, updatedAt: now },
-            { merge: true }
-          );
-          migratedTotalCount++;
-        }
-      } catch {}
-
-      try {
-        const refSnap = await getDoc(doc(db, 'referral_sources', oldUid));
-        if (refSnap.exists()) {
-          await setDoc(
-            doc(db, 'referral_sources', newUserId),
-            { ...refSnap.data(), userId: newUserId, updatedAt: now },
-            { merge: true }
-          );
-          migratedTotalCount++;
-        }
-      } catch {}
-    }
-
-    // 4. If real properties were migrated, remove any auto-seeded demo property on the new UID
-    if (migratedPropertiesCount > 0) {
+      // 4. If real properties exist under newUserId (newly migrated or pre-existing), remove any auto-seeded demo property
       try {
         const qNewProps = query(collection(db, 'properties'), where('ownerId', '==', newUserId));
         const newPropsSnap = await getDocs(qNewProps);
-        const demoDeletes: Promise<any>[] = [];
+        let hasRealProps = migratedPropertiesCount > 0;
+        const demoDocIds: string[] = [];
         newPropsSnap.forEach((d) => {
           const data = d.data();
-          if (data?.isDemo === true || String(d.id).startsWith('demo-property-') || data?.name === 'Demo Property') {
-            demoDeletes.push(deleteDoc(doc(db, 'properties', d.id)).catch(() => {}));
+          const isDemo =
+            data?.isDemo === true ||
+            data?.isDemoProperty === true ||
+            String(d.id).startsWith('demo-property-') ||
+            String(d.id).startsWith('prop-demo-') ||
+            (data?.name === 'Demo Property' && data?.address === '12 Park Lane NYC');
+          if (isDemo) {
+            demoDocIds.push(d.id);
+          } else {
+            hasRealProps = true;
           }
         });
-        if (demoDeletes.length > 0) {
-          await Promise.allSettled(demoDeletes);
+        if (hasRealProps && demoDocIds.length > 0) {
+          await Promise.allSettled(
+            demoDocIds.map((id) => deleteDoc(doc(db, 'properties', id)).catch(() => {}))
+          );
         }
       } catch {}
+
+      // 5. Only mark v3 migration complete if all operations succeeded cleanly (otherwise allow retry)
+      if (failedOperationsCount === 0) {
+        await Promise.allSettled([
+          setDoc(
+            newUserRef,
+            {
+              legacyOwnerUid: primaryLegacyUid,
+              legacyMigrationCompletedAt: now,
+              legacyMigrationVersion: LEGACY_MIGRATION_VERSION,
+              legacyMigratedCount: migratedTotalCount,
+              updatedAt: now,
+            },
+            { merge: true }
+          ),
+          setDoc(
+            doc(db, 'registered_emails', cleanEmail),
+            {
+              email: cleanEmail,
+              userId: newUserId,
+              legacyUserId: primaryLegacyUid,
+              migratedAt: now,
+            },
+            { merge: true }
+          ),
+        ]);
+        legacyMigrationCompletedCache.add(cacheKey);
+      } else {
+        console.warn(
+          `[Firestore Migration] Completed with ${failedOperationsCount} failed operation(s) for ${cleanEmail}; will retry on next session.`
+        );
+      }
+
+      console.log(
+        `[Firestore Migration] Completed v${LEGACY_MIGRATION_VERSION} migration for ${cleanEmail} (${legacyUidList.join(', ')} -> ${newUserId}): ${migratedTotalCount} record(s), ${migratedPropertiesCount} real property(ies), ${failedOperationsCount} failure(s)`
+      );
+      return migratedTotalCount > 0;
+    } catch (err) {
+      console.warn('[Firestore Migration] Legacy data migration notice:', err);
+      return false;
+    } finally {
+      legacyMigrationInFlight.delete(cacheKey);
     }
+  })();
 
-    // 5. Mark v2 migration complete and preserve legacyUserId in registered_emails
-    await Promise.allSettled([
-      setDoc(
-        newUserRef,
-        {
-          legacyOwnerUid: primaryLegacyUid,
-          legacyMigrationCompletedAt: now,
-          legacyMigrationVersion: LEGACY_MIGRATION_VERSION,
-          legacyMigratedCount: migratedTotalCount,
-          updatedAt: now,
-        },
-        { merge: true }
-      ),
-      setDoc(
-        doc(db, 'registered_emails', cleanEmail),
-        {
-          email: cleanEmail,
-          userId: newUserId,
-          legacyUserId: primaryLegacyUid,
-          migratedAt: now,
-        },
-        { merge: true }
-      ),
-    ]);
-
-    console.log(
-      `[Firestore Migration] Completed v${LEGACY_MIGRATION_VERSION} migration for ${cleanEmail} (${legacyUidList.join(', ')} -> ${newUserId}): ${migratedTotalCount} record(s), ${migratedPropertiesCount} real property(ies)`
-    );
-    return migratedTotalCount > 0;
-  } catch (err) {
-    // Allow retry on next session if transient error (e.g. billing propagation or offline)
-    legacyMigrationRunCache.delete(cacheKey);
-    console.warn('[Firestore Migration] Legacy data migration notice:', err);
-    return false;
-  }
+  legacyMigrationInFlight.set(cacheKey, runPromise);
+  return runPromise;
 }
 
 

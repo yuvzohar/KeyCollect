@@ -14,66 +14,81 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function hasVerifiedEmail(email) {
+    function isVerifiedEmailAuth() {
       return isSignedIn()
-        && request.auth.token.email != null
-        && request.auth.token.email_verified == true
+        && request.auth.token.get('email', '') is string
+        && request.auth.token.get('email', '').size() > 0
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function hasVerifiedEmail(email) {
+      return isVerifiedEmailAuth()
         && email is string
         && email.size() > 0
         && request.auth.token.email.lower() == email.lower();
     }
 
     function isVerifiedLegacyUid(legacyUid) {
-      return isSignedIn()
-        && request.auth.token.email != null
-        && request.auth.token.email_verified == true
+      let emailLower = request.auth.token.get('email', '').lower();
+      let legacyUserPath = /databases/$(database)/documents/users/$(legacyUid);
+      let regEmailPath = /databases/$(database)/documents/registered_emails/$(emailLower);
+      let sentEmailPath = /databases/$(database)/documents/sent_welcome_emails/$(emailLower);
+      return isVerifiedEmailAuth()
         && legacyUid is string
         && legacyUid.size() > 0
         && (
-          (exists(/databases/$(database)/documents/users/$(legacyUid))
-            && ('email' in get(/databases/$(database)/documents/users/$(legacyUid)).data)
-            && hasVerifiedEmail(get(/databases/$(database)/documents/users/$(legacyUid)).data.email))
-          || (exists(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower()))
-            && ('userId' in get(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower())).data)
-            && get(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower())).data.userId == legacyUid)
-          || (exists(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower()))
-            && ('legacyUserId' in get(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower())).data)
-            && get(/databases/$(database)/documents/registered_emails/$(request.auth.token.email.lower())).data.legacyUserId == legacyUid)
-          || (exists(/databases/$(database)/documents/sent_welcome_emails/$(request.auth.token.email.lower()))
-            && ('userId' in get(/databases/$(database)/documents/sent_welcome_emails/$(request.auth.token.email.lower())).data)
-            && get(/databases/$(database)/documents/sent_welcome_emails/$(request.auth.token.email.lower())).data.userId == legacyUid)
+          (exists(legacyUserPath)
+            && hasVerifiedEmail(get(legacyUserPath).data.get('email', '')))
+          || (exists(regEmailPath)
+            && (get(regEmailPath).data.get('userId', '') == legacyUid
+                || get(regEmailPath).data.get('legacyUserId', '') == legacyUid))
+          || (exists(sentEmailPath)
+            && get(sentEmailPath).data.get('userId', '') == legacyUid)
         );
     }
 
     function hasLegacyOwnerClaim() {
-      return isSignedIn()
-        && request.auth.token.email != null
-        && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && ('legacyOwnerUid' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.legacyOwnerUid is string
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.legacyOwnerUid.size() > 0;
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return isVerifiedEmailAuth()
+        && exists(userPath)
+        && get(userPath).data.get('legacyOwnerUid', '') is string
+        && get(userPath).data.get('legacyOwnerUid', '').size() > 0;
     }
 
     function currentUserLegacyUid() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.legacyOwnerUid;
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('legacyOwnerUid', '');
     }
 
-    function ownsExistingResource() {
+    // Document-level ownership check using .get() so missing optional fields (e.g. userId on ownerId-only docs)
+    // never throw CEL evaluation errors and abort the || chain during get/update/delete.
+    function ownsExistingResourceDoc() {
+      let ownerId = resource.data.get('ownerId', '');
+      let userId = resource.data.get('userId', '');
+      return isSignedIn() && (
+        ownerId == request.auth.uid ||
+        userId == request.auth.uid ||
+        (hasLegacyOwnerClaim() && (
+          ownerId == currentUserLegacyUid() ||
+          userId == currentUserLegacyUid()
+        ))
+      );
+    }
+
+    // Query-level ownership check using direct field equality so Firestore's static query analyzer
+    // approves where('ownerId', '==', uid) and where('userId', '==', uid) queries.
+    function ownsExistingResourceList() {
       return isSignedIn() && (
         resource.data.ownerId == request.auth.uid ||
+        (hasLegacyOwnerClaim() && resource.data.ownerId == currentUserLegacyUid()) ||
         resource.data.userId == request.auth.uid ||
-        (hasLegacyOwnerClaim() && (
-          resource.data.ownerId == currentUserLegacyUid() ||
-          resource.data.userId == currentUserLegacyUid()
-        ))
+        (hasLegacyOwnerClaim() && resource.data.userId == currentUserLegacyUid())
       );
     }
 
     function ownsIncomingResource() {
       return isSignedIn() && (
-        (request.resource.data.ownerId is string && request.resource.data.ownerId == request.auth.uid) ||
-        (request.resource.data.userId is string && request.resource.data.userId == request.auth.uid)
+        request.resource.data.get('ownerId', '') == request.auth.uid ||
+        request.resource.data.get('userId', '') == request.auth.uid
       );
     }
 
@@ -81,10 +96,8 @@ service cloud.firestore {
     // Note: list rule avoids calling .lower() on resource.data.email so Firestore's query analyzer approves where('email', '==', ...)
     match /users/{userId} {
       allow get: if isOwner(userId)
-        || (resource != null && ('email' in resource.data) && hasVerifiedEmail(resource.data.email));
-      allow list: if isSignedIn()
-        && request.auth.token.email != null
-        && request.auth.token.email_verified == true
+        || (resource != null && hasVerifiedEmail(resource.data.get('email', '')));
+      allow list: if isVerifiedEmailAuth()
         && (
           resource.data.email == request.auth.token.email ||
           resource.data.email == request.auth.token.email.lower()
@@ -92,95 +105,105 @@ service cloud.firestore {
       allow create, update: if isOwner(userId)
         && (!('legacyOwnerUid' in request.resource.data)
             || request.resource.data.legacyOwnerUid == null
+            || request.resource.data.legacyOwnerUid == ''
+            || (resource != null && request.resource.data.legacyOwnerUid == resource.data.get('legacyOwnerUid', ''))
             || isVerifiedLegacyUid(request.resource.data.legacyOwnerUid));
       allow delete: if isOwner(userId);
 
       match /standalone_files/{fileId} {
-        allow read, write: if isOwner(userId);
+        allow read: if isOwner(userId) || (hasLegacyOwnerClaim() && userId == currentUserLegacyUid());
+        allow write: if isOwner(userId);
       }
     }
 
     // Properties & cloud attachment subcollection
     match /properties/{propertyId} {
-      allow read: if ownsExistingResource();
+      allow get: if ownsExistingResourceDoc();
+      allow list: if ownsExistingResourceList();
       allow create: if ownsIncomingResource();
-      allow update: if ownsExistingResource() && ownsIncomingResource();
-      allow delete: if ownsExistingResource();
+      allow update: if ownsExistingResourceDoc() && ownsIncomingResource();
+      allow delete: if ownsExistingResourceDoc();
 
       match /attachments/{attachmentId} {
         allow read, write: if isSignedIn()
           && exists(/databases/$(database)/documents/properties/$(propertyId))
           && (
-            get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == request.auth.uid ||
+            get(/databases/$(database)/documents/properties/$(propertyId)).data.get('ownerId', '') == request.auth.uid ||
             (hasLegacyOwnerClaim()
-              && get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == currentUserLegacyUid())
+              && get(/databases/$(database)/documents/properties/$(propertyId)).data.get('ownerId', '') == currentUserLegacyUid())
           );
       }
     }
 
     // Contacts
     match /contacts/{contactId} {
-      allow read: if ownsExistingResource();
+      allow get: if ownsExistingResourceDoc();
+      allow list: if ownsExistingResourceList();
       allow create: if ownsIncomingResource();
-      allow update: if ownsExistingResource() && ownsIncomingResource();
-      allow delete: if ownsExistingResource();
+      allow update: if ownsExistingResourceDoc() && ownsIncomingResource();
+      allow delete: if ownsExistingResourceDoc();
     }
 
     // Tenants
     match /tenants/{tenantId} {
-      allow read: if ownsExistingResource();
+      allow get: if ownsExistingResourceDoc();
+      allow list: if ownsExistingResourceList();
       allow create: if ownsIncomingResource();
-      allow update: if ownsExistingResource() && ownsIncomingResource();
-      allow delete: if ownsExistingResource();
+      allow update: if ownsExistingResourceDoc() && ownsIncomingResource();
+      allow delete: if ownsExistingResourceDoc();
     }
 
     // Suppliers / Services
     match /services/{serviceId} {
-      allow read: if ownsExistingResource();
+      allow get: if ownsExistingResourceDoc();
+      allow list: if ownsExistingResourceList();
       allow create: if ownsIncomingResource();
-      allow update: if ownsExistingResource() && ownsIncomingResource();
-      allow delete: if ownsExistingResource();
+      allow update: if ownsExistingResourceDoc() && ownsIncomingResource();
+      allow delete: if ownsExistingResourceDoc();
     }
 
     // Smart Docs scans
     match /document_scans/{scanId} {
-      allow read: if ownsExistingResource();
+      allow get: if ownsExistingResourceDoc();
+      allow list: if ownsExistingResourceList();
       allow create: if ownsIncomingResource();
-      allow update: if ownsExistingResource() && ownsIncomingResource();
-      allow delete: if ownsExistingResource();
+      allow update: if ownsExistingResourceDoc() && ownsIncomingResource();
+      allow delete: if ownsExistingResourceDoc();
     }
 
     // Standalone Files & Chunks
     match /standalone_files/{fileId} {
-      allow read: if ownsExistingResource();
+      allow get: if ownsExistingResourceDoc();
+      allow list: if ownsExistingResourceList();
       allow create: if ownsIncomingResource();
-      allow update: if ownsExistingResource() && ownsIncomingResource();
-      allow delete: if ownsExistingResource();
+      allow update: if ownsExistingResourceDoc() && ownsIncomingResource();
+      allow delete: if ownsExistingResourceDoc();
 
       match /chunks/{chunkId} {
         allow read, write: if isSignedIn()
           && exists(/databases/$(database)/documents/standalone_files/$(fileId))
           && (
-            get(/databases/$(database)/documents/standalone_files/$(fileId)).data.ownerId == request.auth.uid ||
+            get(/databases/$(database)/documents/standalone_files/$(fileId)).data.get('ownerId', '') == request.auth.uid ||
             (hasLegacyOwnerClaim()
-              && get(/databases/$(database)/documents/standalone_files/$(fileId)).data.ownerId == currentUserLegacyUid())
+              && get(/databases/$(database)/documents/standalone_files/$(fileId)).data.get('ownerId', '') == currentUserLegacyUid())
           );
       }
     }
 
     // Gmail Integrations (keyed by uid or sanitized email doc id)
     match /gmail_integrations/{docId} {
-      allow read: if isOwner(docId)
-        || (isSignedIn() && resource != null && ('userId' in resource.data) && resource.data.userId == request.auth.uid)
-        || (isSignedIn() && resource != null && ('userEmail' in resource.data) && hasVerifiedEmail(resource.data.userEmail))
+      allow get: if isOwner(docId)
+        || (isSignedIn() && resource != null && resource.data.get('userId', '') == request.auth.uid)
+        || (isSignedIn() && resource != null && hasVerifiedEmail(resource.data.get('userEmail', '')))
         || (hasLegacyOwnerClaim() && docId == currentUserLegacyUid());
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow create, update: if isSignedIn() && (
         docId == request.auth.uid ||
-        request.resource.data.userId == request.auth.uid ||
-        hasVerifiedEmail(request.resource.data.userEmail)
+        request.resource.data.get('userId', '') == request.auth.uid ||
+        hasVerifiedEmail(request.resource.data.get('userEmail', ''))
       );
       allow delete: if isOwner(docId)
-        || (isSignedIn() && resource != null && ('userId' in resource.data) && resource.data.userId == request.auth.uid);
+        || (isSignedIn() && resource != null && resource.data.get('userId', '') == request.auth.uid);
     }
 
     // Referral Sources
@@ -193,13 +216,13 @@ service cloud.firestore {
     // Registered & Welcome Email dedup markers (strictly scoped to own email)
     match /registered_emails/{emailId} {
       allow get, create, update: if isSignedIn()
-        && request.auth.token.email != null
+        && request.auth.token.get('email', '') != ''
         && request.auth.token.email.lower() == emailId.lower();
     }
 
     match /sent_welcome_emails/{emailId} {
       allow get, create, update: if isSignedIn()
-        && request.auth.token.email != null
+        && request.auth.token.get('email', '') != ''
         && request.auth.token.email.lower() == emailId.lower();
     }
 
@@ -211,9 +234,9 @@ service cloud.firestore {
 
     // Design Ratings
     match /design_ratings/{ratingId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get, delete: if isSignedIn() && resource.data.get('userId', '') == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create, update: if isSignedIn() && request.resource.data.get('userId', '') == request.auth.uid;
     }
 
     // Global System Messages & FCM Notifications (read-only for clients)
@@ -227,9 +250,11 @@ service cloud.firestore {
 
     // FCM Push Tokens (user-scoped writes)
     match /fcm_tokens/{tokenId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.get('userId', '') == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow create, update: if isSignedIn()
-        && (request.resource.data.userId == request.auth.uid || request.resource.data.userId == 'anonymous');
+        && (request.resource.data.get('userId', '') == request.auth.uid
+            || request.resource.data.get('userId', '') == 'anonymous');
     }
 
     // Write-only Telemetry, Crashes, Feedback, and App Ratings
