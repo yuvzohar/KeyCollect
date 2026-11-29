@@ -48,6 +48,7 @@ import {
   saveUserProfile, 
   sendWelcomeEmail,
   createHubspotCustomer,
+  migrateLegacyUserDataByEmail,
   getProperties, 
   saveProperty, 
   deleteProperty, 
@@ -1281,6 +1282,11 @@ function AppWrapper() {
 
     const userEmail = auth.currentUser?.email || '';
     const targetOwners = resolveTargetOwners(userId, userEmail);
+
+    // Automatically re-link any cloned legacy PropertyGenius documents matching this verified email
+    if (userEmail) {
+      migrateLegacyUserDataByEmail(userId, userEmail).catch(() => {});
+    }
 
     // 1. Snapshot Listener for Properties
     const qProps = query(collection(db, 'properties'), where('ownerId', 'in', targetOwners));

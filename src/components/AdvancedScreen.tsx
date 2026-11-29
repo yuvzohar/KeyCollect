@@ -114,8 +114,8 @@ export function AdvancedScreen({
   const [clearedSuccess, setClearedSuccess] = useState(false);
   const [crashTested, setCrashTested] = useState(false);
 
-  const handleTestCrash = () => {
-    crashlytics.testCrash();
+  const handleTestCrash = async () => {
+    await crashlytics.testCrash();
     setCrashTested(true);
     setTimeout(() => setCrashTested(false), 4000);
   };
@@ -218,7 +218,7 @@ export function AdvancedScreen({
           </div>
 
           <p className={`text-xs leading-relaxed ${isLight ? 'text-[#4a5a4c]' : 'text-[#869486]'}`}>
-            All fatal crashes, uncaught window errors, unhandled promise rejections, and React boundary exceptions are automatically monitored and streamed to Firebase Analytics and Firestore <code className="px-1.5 py-0.5 rounded bg-black/20 text-[#2ecc71]">app_crashes</code>.
+            All fatal crashes, uncaught window errors, unhandled promise rejections, and React boundary exceptions are automatically captured and streamed directly to Firebase Crashlytics (KeyCollect), Firebase Analytics, and Firestore <code className="px-1.5 py-0.5 rounded bg-black/20 text-[#2ecc71]">app_crashes</code>.
           </p>
 
           <button

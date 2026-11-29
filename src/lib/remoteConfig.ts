@@ -349,7 +349,7 @@ export function verifyFirebaseABTestingAlignment() {
     appId: keyCollectAnalyticsConfig?.appId || firebaseConfig?.appId || 'unknown',
     hasGtag,
     details: {
-      firebaseSDK: "v12.13.0 (Modular)",
+      firebaseSDK: "v13.4.0 (Modular)",
       analyticsService: hasMeasurementId ? "Google Analytics 4 (Active)" : "Missing Measurement ID",
       remoteConfigService: "Firebase Remote Config SDK (Enabled)",
       abTestingEngine: "Firebase A/B Testing (Ready)",

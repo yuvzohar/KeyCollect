@@ -1,9 +1,221 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Global default-deny safety net
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function hasVerifiedEmail(email) {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && email is string
+        && email.size() > 0
+        && request.auth.token.email.lower() == email.lower();
+    }
+
+    function isMigratedLegacyOwner(oldUid) {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && oldUid is string
+        && oldUid.size() > 0
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.legacyOwnerUid == oldUid;
+    }
+
+    function ownsExistingResource() {
+      return isSignedIn() && (
+        (resource.data.ownerId is string && resource.data.ownerId == request.auth.uid) ||
+        (resource.data.userId is string && resource.data.userId == request.auth.uid) ||
+        (resource.data.ownerId is string && isMigratedLegacyOwner(resource.data.ownerId)) ||
+        (resource.data.userId is string && isMigratedLegacyOwner(resource.data.userId))
+      );
+    }
+
+    function ownsIncomingResource() {
+      return isSignedIn() && (
+        (request.resource.data.ownerId is string && request.resource.data.ownerId == request.auth.uid) ||
+        (request.resource.data.userId is string && request.resource.data.userId == request.auth.uid)
+      );
+    }
+
+    // Users profiles (strictly owner-scoped, plus verified-email lookup for PropertyGenius -> KeyCollect migration)
+    match /users/{userId} {
+      allow get: if isOwner(userId) || hasVerifiedEmail(resource.data.email);
+      allow list: if isSignedIn() && hasVerifiedEmail(resource.data.email);
+      allow create, update: if isOwner(userId)
+        && (!('legacyOwnerUid' in request.resource.data)
+            || request.resource.data.legacyOwnerUid == null
+            || (request.resource.data.legacyOwnerUid is string
+                && exists(/databases/$(database)/documents/users/$(request.resource.data.legacyOwnerUid))
+                && hasVerifiedEmail(get(/databases/$(database)/documents/users/$(request.resource.data.legacyOwnerUid)).data.email)));
+      allow delete: if isOwner(userId);
+
+      match /standalone_files/{fileId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // Properties & cloud attachment subcollection
+    match /properties/{propertyId} {
+      allow read: if ownsExistingResource();
+      allow create: if ownsIncomingResource();
+      allow update: if ownsExistingResource() && ownsIncomingResource();
+      allow delete: if ownsExistingResource();
+
+      match /attachments/{attachmentId} {
+        allow read, write: if isSignedIn()
+          && exists(/databases/$(database)/documents/properties/$(propertyId))
+          && (
+            get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == request.auth.uid ||
+            isMigratedLegacyOwner(get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId)
+          );
+      }
+    }
+
+    // Contacts
+    match /contacts/{contactId} {
+      allow read: if ownsExistingResource();
+      allow create: if ownsIncomingResource();
+      allow update: if ownsExistingResource() && ownsIncomingResource();
+      allow delete: if ownsExistingResource();
+    }
+
+    // Tenants
+    match /tenants/{tenantId} {
+      allow read: if ownsExistingResource();
+      allow create: if ownsIncomingResource();
+      allow update: if ownsExistingResource() && ownsIncomingResource();
+      allow delete: if ownsExistingResource();
+    }
+
+    // Suppliers / Services
+    match /services/{serviceId} {
+      allow read: if ownsExistingResource();
+      allow create: if ownsIncomingResource();
+      allow update: if ownsExistingResource() && ownsIncomingResource();
+      allow delete: if ownsExistingResource();
+    }
+
+    // Smart Docs scans
+    match /document_scans/{scanId} {
+      allow read: if ownsExistingResource();
+      allow create: if ownsIncomingResource();
+      allow update: if ownsExistingResource() && ownsIncomingResource();
+      allow delete: if ownsExistingResource();
+    }
+
+    // Standalone Files & Chunks
+    match /standalone_files/{fileId} {
+      allow read: if ownsExistingResource();
+      allow create: if ownsIncomingResource();
+      allow update: if ownsExistingResource() && ownsIncomingResource();
+      allow delete: if ownsExistingResource();
+
+      match /chunks/{chunkId} {
+        allow read, write: if isSignedIn()
+          && exists(/databases/$(database)/documents/standalone_files/$(fileId))
+          && (
+            get(/databases/$(database)/documents/standalone_files/$(fileId)).data.ownerId == request.auth.uid ||
+            isMigratedLegacyOwner(get(/databases/$(database)/documents/standalone_files/$(fileId)).data.ownerId)
+          );
+      }
+    }
+
+    // Gmail Integrations (keyed by uid or sanitized email doc id)
+    match /gmail_integrations/{docId} {
+      allow read: if isOwner(docId)
+        || (isSignedIn() && resource != null && resource.data.userId == request.auth.uid)
+        || (isSignedIn() && resource != null && hasVerifiedEmail(resource.data.userEmail))
+        || isMigratedLegacyOwner(docId);
+      allow create, update: if isSignedIn() && (
+        docId == request.auth.uid ||
+        request.resource.data.userId == request.auth.uid ||
+        hasVerifiedEmail(request.resource.data.userEmail)
+      );
+      allow delete: if isOwner(docId)
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    // Referral Sources
+    match /referral_sources/{userId} {
+      allow read: if isOwner(userId) || isMigratedLegacyOwner(userId);
+      allow create, update: if isOwner(userId);
+      allow delete: if isOwner(userId);
+    }
+
+    // Registered & Welcome Email dedup markers (strictly scoped to own email)
+    match /registered_emails/{emailId} {
+      allow get, create, update: if isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == emailId.lower();
+    }
+
+    match /sent_welcome_emails/{emailId} {
+      allow get, create, update: if isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == emailId.lower();
+    }
+
+    // Public/Authenticated Educational Blogs & Reactions
+    match /blogs/{blogId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+    }
+
+    // Design Ratings
+    match /design_ratings/{ratingId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Global System Messages & FCM Notifications (read-only for clients)
+    match /system_messages/{messageId} {
+      allow read: if isSignedIn();
+    }
+
+    match /fcm_notifications/{notificationId} {
+      allow read: if isSignedIn();
+    }
+
+    // FCM Push Tokens (user-scoped writes)
+    match /fcm_tokens/{tokenId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create, update: if isSignedIn()
+        && (request.resource.data.userId == request.auth.uid || request.resource.data.userId == 'anonymous');
+    }
+
+    // Write-only Telemetry, Crashes, Feedback, and App Ratings
+    match /analytics_events/{eventId} {
+      allow create: if isSignedIn();
+    }
+
+    match /app_crashes/{crashId} {
+      allow create: if isSignedIn();
+    }
+
+    match /feedback/{feedbackId} {
+      allow create: if isSignedIn();
+    }
+
+    match /ratings/{ratingId} {
+      allow create: if isSignedIn();
+    }
+
+    // Startup connection check document
+    match /test/{docId} {
+      allow read: if isSignedIn();
     }
   }
 }
-

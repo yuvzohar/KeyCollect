@@ -22,9 +22,25 @@ export default defineConfig(({mode}) => {
       'import.meta.env.VITE_GOOGLE_MAPS_PLATFORM_KEY': JSON.stringify(resolvedMapsKey),
     },
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'firebase/app',
+        'firebase/auth',
+        'firebase/firestore',
+        'firebase/analytics',
+        'firebase/crashlytics',
+        'firebase/remote-config',
+        'firebase/performance',
+        'firebase/messaging',
+      ],
     },
     build: {
       target: 'es2022',

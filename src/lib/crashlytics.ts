@@ -1,6 +1,12 @@
-import { getAnalyticsInstance, db, auth } from './firebase';
+import { getAnalyticsInstance, getCrashlyticsSdkInstance, db, auth } from './firebase';
 import { logEvent } from 'firebase/analytics';
+import {
+  recordError as sdkRecordError,
+  log as sdkLog,
+  flush as sdkFlush
+} from 'firebase/crashlytics';
 import { collection, addDoc } from 'firebase/firestore';
+import APP_VERSION from '../version';
 
 export interface CrashReport {
   id?: string;
@@ -113,12 +119,33 @@ class FirebaseCrashlyticsService {
    */
   public log(message: string) {
     if (!message) return;
+    const trimmed = String(message).slice(0, 500);
     this.breadcrumbs.push({
       timestamp: Date.now(),
-      message: String(message).slice(0, 500)
+      message: trimmed
     });
     if (this.breadcrumbs.length > this.maxBreadcrumbs) {
       this.breadcrumbs.shift();
+    }
+    try {
+      const sdk = getCrashlyticsSdkInstance();
+      if (sdk && this.isEnabled) {
+        sdkLog(sdk, trimmed);
+      }
+    } catch {}
+  }
+
+  /**
+   * Immediately flushes queued Crashlytics telemetry to Firebase -> KeyCollect
+   */
+  public async flush(): Promise<void> {
+    try {
+      const sdk = getCrashlyticsSdkInstance();
+      if (sdk) {
+        await sdkFlush(sdk);
+      }
+    } catch (flushErr) {
+      console.warn('[Crashlytics] Flush notice:', flushErr);
     }
   }
 
@@ -187,7 +214,32 @@ class FirebaseCrashlyticsService {
         } catch {}
       }
 
-      // 2. Dispatch to Firebase Analytics as an exception event (official Firebase Web SDK crash channel)
+      // 2. Transmit directly to official Firebase Crashlytics Web SDK (Firebase -> KeyCollect)
+      try {
+        const sdk = getCrashlyticsSdkInstance();
+        if (sdk) {
+          const sdkAttributes: Record<string, string | number | boolean> = {
+            fatal,
+            app_version: APP_VERSION,
+            user_id: uid,
+            is_anonymous: isAnon,
+            session_id: this.sessionId
+          };
+          for (const [k, v] of Object.entries(crashPayload.customKeys)) {
+            if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+              sdkAttributes[k] = typeof v === 'string' ? v.slice(0, 256) : v;
+            }
+          }
+          sdkRecordError(sdk, errorObj, sdkAttributes);
+          if (fatal || context?.isTestCrash) {
+            await sdkFlush(sdk);
+          }
+        }
+      } catch (sdkErr) {
+        console.warn('[Crashlytics] Firebase Crashlytics Web SDK transmission notice:', sdkErr);
+      }
+
+      // 3. Dispatch to Firebase Analytics as an exception event
       try {
         const analytics = await getAnalyticsInstance();
         if (analytics) {
@@ -200,7 +252,7 @@ class FirebaseCrashlyticsService {
         console.warn('[Crashlytics] Could not log exception to analytics:', analyticsErr);
       }
 
-      // 3. Persist crash details directly to Firestore 'app_crashes' collection
+      // 4. Persist crash details directly to Firestore 'app_crashes' collection
       if (db) {
         try {
           addDoc(collection(db, 'app_crashes'), crashPayload).catch((dbErr) => {
@@ -211,7 +263,7 @@ class FirebaseCrashlyticsService {
         }
       }
 
-      // 4. If running in Capacitor native app wrapper with native Crashlytics, bridge event
+      // 5. If running in Capacitor native app wrapper with native Crashlytics, bridge event
       if (typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.()) {
         try {
           const nativeCrashlytics = (window as any).Capacitor?.Plugins?.FirebaseCrashlytics;
@@ -232,13 +284,13 @@ class FirebaseCrashlyticsService {
   }
 
   /**
-   * Controlled test crash to verify Firebase Crashlytics monitoring in staging/testing
+   * Controlled test crash to verify Firebase Crashlytics monitoring in Firebase -> KeyCollect
    */
-  public testCrash() {
-    this.log('Triggering manual test crash for verification');
+  public async testCrash() {
+    this.log('Triggering manual test crash for Firebase Crashlytics verification');
     const testError = new Error('KeyCollect Crashlytics Test Crash: Verification Successful');
     testError.name = 'TestCrashException';
-    this.recordError(testError, true, { isTestCrash: true });
+    await this.recordError(testError, true, { isTestCrash: true, source: 'manual_test_crash' });
     return testError;
   }
 }

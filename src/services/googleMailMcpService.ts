@@ -26,7 +26,7 @@ import {
   browserPopupRedirectResolver
 } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { firebaseConfig } from '../lib/firebaseConfig';
+import { keyCollectFirebaseConfig } from '../lib/firebaseConfig';
 import { 
   safeLocalStorageGetItem, 
   safeLocalStorageSetItem, 
@@ -241,7 +241,7 @@ function getSecondaryOAuthInstance() {
     const existingApps = getApps();
     secondaryAuthApp = existingApps.find(a => a.name === 'GMAIL_OAUTH_APP');
     if (!secondaryAuthApp) {
-      secondaryAuthApp = initializeApp(firebaseConfig, 'GMAIL_OAUTH_APP');
+      secondaryAuthApp = initializeApp(keyCollectFirebaseConfig, 'GMAIL_OAUTH_APP');
     }
     if (!secondaryAuthInstance) {
       try {

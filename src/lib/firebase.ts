@@ -37,14 +37,24 @@ import {
   Analytics
 } from 'firebase/analytics';
 import {
+  getCrashlytics,
+  breadcrumbs,
+  type Crashlytics as FirebaseCrashlytics
+} from 'firebase/crashlytics';
+import {
   getRemoteConfig,
   isSupported as isRemoteConfigSupported,
   fetchAndActivate,
   RemoteConfig
 } from 'firebase/remote-config';
+import {
+  getPerformance,
+  type FirebasePerformance
+} from 'firebase/performance';
 import { getDefaultAvatarIcon } from './avatar';
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from './storage';
-import { firebaseConfig, keyCollectAnalyticsConfig, KEYCOLLECT_MEASUREMENT_ID } from './firebaseConfig';
+import { firebaseConfig, keyCollectFirebaseConfig, KEYCOLLECT_MEASUREMENT_ID } from './firebaseConfig';
+import APP_VERSION from '../version';
 
 // Silence Firebase internal logs to prevent noise on constrained environments
 try {
@@ -56,6 +66,8 @@ let analyticsAppInstance: any = null;
 let dbInstance: any = null;
 let authInstance: any = null;
 let analyticsInstance: Analytics | null = null;
+let firebaseCrashlyticsInstance: FirebaseCrashlytics | null = null;
+let performanceInstance: FirebasePerformance | null = null;
 let analyticsInitSettled = false;
 let pendingAnalyticsUserId: string | null = null;
 let remoteConfigInstance: RemoteConfig | null = null;
@@ -147,12 +159,13 @@ async function isIndexedDbHealthy(): Promise<boolean> {
   }
 }
 
-// Validate configuration before initializing
+// Validate configuration before initializing unified Firebase -> KeyCollect app
 const isValidConfig = firebaseConfig && typeof firebaseConfig === 'object' && firebaseConfig.apiKey && firebaseConfig.projectId;
 
 if (isValidConfig) {
   try {
     appInstance = initializeApp(firebaseConfig);
+    analyticsAppInstance = appInstance;
   } catch (error) {
     console.error("Firebase initializeApp critical failure:", error);
   }
@@ -160,20 +173,44 @@ if (isValidConfig) {
   console.warn("Firebase configuration is missing or invalid in firebase-applet-config.json.");
 }
 
-// Initialize dedicated Firebase -> KeyCollect app instance for Google Analytics (GA4)
-const isValidAnalyticsConfig = Boolean(
-  keyCollectAnalyticsConfig &&
-  keyCollectAnalyticsConfig.apiKey &&
-  keyCollectAnalyticsConfig.projectId &&
-  keyCollectAnalyticsConfig.appId
-);
-
-if (isValidAnalyticsConfig) {
+// Initialize official Firebase Crashlytics Web SDK connected to Firebase -> KeyCollect
+if (typeof window !== 'undefined' && appInstance) {
   try {
-    analyticsAppInstance = initializeApp(keyCollectAnalyticsConfig, 'keycollect-analytics');
-  } catch (error) {
-    console.warn("Firebase KeyCollect Analytics app initialization notice:", error);
+    firebaseCrashlyticsInstance = getCrashlytics(appInstance, {
+      appVersion: APP_VERSION,
+      captureUnhandledErrors: true,
+      features: [breadcrumbs()]
+    });
+    console.log(
+      "[Firebase Crashlytics] Connected to Firebase -> KeyCollect Crashlytics:",
+      keyCollectFirebaseConfig.projectId,
+      keyCollectFirebaseConfig.appId,
+      `v${APP_VERSION}`
+    );
+  } catch (crashErr) {
+    console.warn("Firebase Crashlytics Web SDK initialization notice (non-fatal):", crashErr);
   }
+}
+
+export function getCrashlyticsSdkInstance(): FirebaseCrashlytics | null {
+  try {
+    return firebaseCrashlyticsInstance;
+  } catch {
+    return null;
+  }
+}
+
+// Initialize Firebase Performance Monitoring connected to Firebase -> KeyCollect
+if (typeof window !== 'undefined' && appInstance) {
+  try {
+    performanceInstance = getPerformance(appInstance);
+  } catch (perfErr) {
+    console.warn("Firebase Performance Monitoring initialization notice (non-fatal):", perfErr);
+  }
+}
+
+export function getPerformanceInstance(): FirebasePerformance | null {
+  return performanceInstance;
 }
 
 // Resolve and export Firebase Analytics instance connected to Firebase -> KeyCollect (G-RZ0NQSE3FE)
@@ -238,14 +275,14 @@ export async function getAnalyticsInstance(): Promise<Analytics | null> {
       try {
         logEvent(analyticsInstance, 'app_open', {
           platform: 'web',
-          app_id: keyCollectAnalyticsConfig.appId
+          app_id: keyCollectFirebaseConfig.appId
         });
       } catch {}
 
       console.log(
         "[Firebase Analytics] Connected to Firebase -> KeyCollect Analytics:",
-        keyCollectAnalyticsConfig.projectId,
-        keyCollectAnalyticsConfig.measurementId
+        keyCollectFirebaseConfig.projectId,
+        keyCollectFirebaseConfig.measurementId
       );
       return analyticsInstance;
     } catch (err) {
@@ -375,14 +412,28 @@ if (appInstance) {
   }
 }
 
-// Initialize Auth with local persistence so user session persists across reloads
-if (appInstance) {
+// Initialize Auth connected to Firebase -> KeyCollect (gen-lang-client-0185361582) with local persistence
+const targetAuthApp = analyticsAppInstance || appInstance;
+if (targetAuthApp) {
   try {
-    authInstance = getAuth(appInstance);
+    authInstance = getAuth(targetAuthApp);
+    console.log(
+      "[Firebase Auth] Connected to Firebase -> KeyCollect Authentication:",
+      keyCollectFirebaseConfig.projectId,
+      keyCollectFirebaseConfig.authDomain
+    );
   } catch (error) {
     console.warn("getAuth failed, using fallback initializeAuth:", error);
     try {
-      authInstance = initializeAuth(appInstance);
+      authInstance = initializeAuth(targetAuthApp, {
+        persistence: [
+          indexedDBLocalPersistence,
+          browserLocalPersistence,
+          browserSessionPersistence,
+          inMemoryPersistence
+        ],
+        popupRedirectResolver: browserPopupRedirectResolver
+      });
     } catch (innerError) {
       console.error("Critical: Failed to initialize Auth:", innerError);
     }
@@ -392,8 +443,10 @@ if (appInstance) {
 export const db = dbInstance;
 export const auth = authInstance;
 export const app = appInstance;
+export const keyCollectApp = analyticsAppInstance;
 export const analyticsApp = analyticsAppInstance;
 export let analytics: Analytics | null = analyticsInstance;
+export const firebaseCrashlytics = firebaseCrashlyticsInstance;
 export const remoteConfig = remoteConfigInstance;
 
 let googleProviderInstance: any = null;
@@ -635,12 +688,12 @@ export function logAnalyticsEvent(eventName: string, params?: Record<string, any
     }
   }
 
-  // 3. Real-time Firestore Reporting (Collection: 'analytics_events')
-  if (dbInstance) {
+  // 3. Real-time Firestore Reporting (Collection: 'analytics_events') — signed-in sessions only
+  if (dbInstance && authInstance?.currentUser) {
     try {
-      const currentUser = authInstance?.currentUser;
-      const userId = currentUser?.uid || 'guest';
-      const userEmail = currentUser?.email || 'guest';
+      const currentUser = authInstance.currentUser;
+      const userId = currentUser.uid;
+      const userEmail = currentUser.email || 'guest';
 
       const eventPayload = {
         eventName,
@@ -656,7 +709,7 @@ export function logAnalyticsEvent(eventName: string, params?: Record<string, any
       });
 
       // Keep aggregate stats per user in Firestore for fast metric summaries
-      if (userId && userId !== 'guest') {
+      if (userId && !currentUser.isAnonymous) {
         const userRef = doc(dbInstance, 'users', userId);
         setDoc(userRef, {
           lastActiveAt: new Date().toISOString(),
@@ -736,8 +789,9 @@ export async function getMessagingInstance() {
   return cachedMessagingPromise;
 }
 
-// Optional Public Web Push Certificate (VAPID key)
-export const APP_FIREBASE_VAPID_KEY = "";
+// Optional Public Web Push Certificate (VAPID key from Firebase -> KeyCollect -> Project Settings -> Cloud Messaging)
+export const APP_FIREBASE_VAPID_KEY =
+  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_FIREBASE_VAPID_KEY) || "";
 
 // Request browser notifications permission and obtain dynamic registration token
 export async function requestFCMToken(customVapidKey?: string) {
