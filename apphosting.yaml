@@ -7,7 +7,7 @@
 # referenced secrets:
 #   firebase apphosting:secrets:grantaccess \
 #     CLICKUP_API_TOKEN,CLICKUP_LIST_ID,FIREBASE_API_KEY,GEMINI_API_KEY,GOOGLE_MAPS_PLATFORM_KEY,HUBSPOT_ACCESS_TOKEN,HUBSPOT_API_KEY,MAPS_API_KEY,RESEND_API_KEY,RESEND_FROM_EMAIL,SERP_API_KEY,STRIPE_PUBLISHABLE_KEY,STRIPE_SECRET_KEY,STRIPE_WEBHOOK_SECRET,VITE_GOOGLE_MAPS_PLATFORM_KEY \
-#     --backend=keycollect-aistudio --project=gen-lang-client-0185361582
+#     --backend=keycollect-web --project=gen-lang-client-0185361582
 
 runConfig:
   minInstances: 0

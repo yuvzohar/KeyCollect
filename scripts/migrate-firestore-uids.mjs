@@ -20,7 +20,7 @@ import { execSync } from 'node:child_process';
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0185361582';
 const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-a3b4b3f0-6516-4172-b5de-0d9e11ef37a7';
 const APPHOSTING_LOCATION = process.env.APPHOSTING_LOCATION || 'us-east4';
-const APPHOSTING_BACKEND = process.env.APPHOSTING_BACKEND || 'keycollect-aistudio';
+const APPHOSTING_BACKEND = process.env.APPHOSTING_BACKEND || 'keycollect-web';
 const DRY_RUN = process.argv.includes('--dry-run');
 
 function getAccessToken() {

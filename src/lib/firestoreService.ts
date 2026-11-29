@@ -1560,12 +1560,17 @@ export async function migrateLegacyUserDataByEmail(
             const writes: Promise<void>[] = [];
             snap.forEach((d) => {
               const pData = d.data();
-              const isRealProperty =
+              const isDemoProp =
                 colName === 'properties' &&
-                !pData?.isDemo &&
-                !pData?.isDemoProperty &&
-                !String(d.id || '').startsWith('demo-property-') &&
-                !String(d.id || '').startsWith('prop-demo-');
+                (pData?.isDemo === true ||
+                  pData?.isDemoProperty === true ||
+                  String(d.id || '').startsWith('demo-property-') ||
+                  String(d.id || '').startsWith('prop-demo-') ||
+                  (pData?.name === 'Demo Property' && pData?.address === '12 Park Lane NYC'));
+              if (isDemoProp) {
+                return;
+              }
+              const isRealProperty = colName === 'properties';
               writes.push(
                 setDoc(
                   doc(db, colName, d.id),

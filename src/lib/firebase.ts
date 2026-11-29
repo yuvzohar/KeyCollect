@@ -74,6 +74,9 @@ let remoteConfigInstance: RemoteConfig | null = null;
 
 // Queued analytics events if dispatched before analytics is ready
 const analyticsEventQueue: Array<{ eventName: string; params?: Record<string, any> }> = [];
+// Queued Firestore analytics_events if dispatched before Firebase Auth resolves
+const pendingFirestoreEventsQueue: Array<{ eventName: string; params: Record<string, any>; timestamp: number; createdAt: string }> = [];
+let appOpenDispatched = false;
 
 let analyticsReadyPromise: Promise<Analytics | null> | null = null;
 let remoteConfigReadyPromise: Promise<RemoteConfig | null> | null = null;
@@ -271,13 +274,14 @@ export async function getAnalyticsInstance(): Promise<Analytics | null> {
         }
       }
 
-      // Dispatch app_open / session event to guarantee immediate GA4 / Firebase stream activity
-      try {
-        logEvent(analyticsInstance, 'app_open', {
+      // Dispatch app_open / session event once per session to guarantee immediate GA4 + Firestore stream activity
+      if (!appOpenDispatched) {
+        appOpenDispatched = true;
+        logAnalyticsEvent('app_open', {
           platform: 'web',
           app_id: keyCollectFirebaseConfig.appId
         });
-      } catch {}
+      }
 
       console.log(
         "[Firebase Analytics] Connected to Firebase -> KeyCollect Analytics:",
@@ -299,18 +303,25 @@ export async function getAnalyticsInstance(): Promise<Analytics | null> {
 function flushQueueToGtagFallback() {
   if (typeof window === 'undefined' || typeof (window as any).gtag !== 'function') {
     analyticsEventQueue.length = 0;
-    return;
-  }
-  while (analyticsEventQueue.length > 0) {
-    const item = analyticsEventQueue.shift();
-    if (item) {
-      try {
-        (window as any).gtag('event', item.eventName, {
-          ...item.params,
-          send_to: KEYCOLLECT_MEASUREMENT_ID
-        });
-      } catch {}
+  } else {
+    while (analyticsEventQueue.length > 0) {
+      const item = analyticsEventQueue.shift();
+      if (item) {
+        try {
+          (window as any).gtag('event', item.eventName, {
+            ...item.params,
+            send_to: KEYCOLLECT_MEASUREMENT_ID
+          });
+        } catch {}
+      }
     }
+  }
+  if (!appOpenDispatched) {
+    appOpenDispatched = true;
+    logAnalyticsEvent('app_open', {
+      platform: 'web',
+      app_id: keyCollectFirebaseConfig.appId
+    });
   }
 }
 
@@ -491,6 +502,9 @@ export function onAuthStateChanged(authObj: any, callback: (user: any) => void) 
         });
       } catch {}
     }
+    if (user) {
+      flushPendingFirestoreEvents(user);
+    }
     try {
       if (user) {
         crashlytics.setUserId(user.uid);
@@ -651,6 +665,69 @@ export async function updateProfile(user: any, profile: { displayName?: string |
   }
 }
 
+function writeFirestoreAnalyticsEvent(
+  currentUser: any,
+  eventName: string,
+  cleanParams: Record<string, any>,
+  timestamp: number,
+  createdAt: string
+) {
+  if (!dbInstance || !currentUser?.uid) return;
+  try {
+    const userId = currentUser.uid;
+    const userEmail = currentUser.email || 'guest';
+
+    const eventPayload = {
+      eventName,
+      params: cleanParams,
+      userId,
+      userEmail,
+      projectId: keyCollectFirebaseConfig.projectId,
+      measurementId: KEYCOLLECT_MEASUREMENT_ID,
+      timestamp,
+      createdAt
+    };
+
+    addDoc(collection(dbInstance, 'analytics_events'), eventPayload).catch((err) => {
+      console.warn('[Firestore Analytics] Failed to write event doc:', err?.message || err);
+    });
+
+    // Keep aggregate stats per user in Firestore as a clean nested map
+    if (userId && !currentUser.isAnonymous) {
+      const userRef = doc(dbInstance, 'users', userId);
+      setDoc(
+        userRef,
+        {
+          lastActiveAt: createdAt,
+          analyticsStats: {
+            [eventName]: increment(1)
+          },
+          totalReportedEvents: increment(1)
+        },
+        { merge: true }
+      ).catch(() => {});
+    }
+  } catch {
+    // Non-blocking catch
+  }
+}
+
+function flushPendingFirestoreEvents(currentUser: any) {
+  if (!dbInstance || !currentUser?.uid || pendingFirestoreEventsQueue.length === 0) return;
+  while (pendingFirestoreEventsQueue.length > 0) {
+    const queued = pendingFirestoreEventsQueue.shift();
+    if (queued) {
+      writeFirestoreAnalyticsEvent(
+        currentUser,
+        queued.eventName,
+        queued.params,
+        queued.timestamp,
+        queued.createdAt
+      );
+    }
+  }
+}
+
 // Secure, global real-time event tracker helper for Firebase Analytics with persistent Firestore live collection
 export function logAnalyticsEvent(eventName: string, params?: Record<string, any>) {
   const cleanParams: Record<string, any> = {};
@@ -662,20 +739,7 @@ export function logAnalyticsEvent(eventName: string, params?: Record<string, any
     }
   }
 
-  // 1. Firebase -> KeyCollect Analytics SDK (with GA4 gtag fallback when SDK cannot initialize)
-  if (analyticsInstance) {
-    try {
-      logEvent(analyticsInstance, eventName, cleanParams);
-      console.log(`[Firebase Analytics Event] ${eventName}`, cleanParams);
-    } catch (err: any) {
-      console.warn("Failed to log analytics event to Firebase Analytics:", err?.message || err);
-    }
-  } else if (!analyticsInitSettled) {
-    // Queue event until KeyCollect Analytics SDK initialization finishes
-    analyticsEventQueue.push({ eventName, params: cleanParams });
-    console.log(`[Queued Analytics Event] ${eventName}`, cleanParams);
-  } else {
-    // 2. Google Analytics 4 (GA4) Direct gtag Fallback when IndexedDB/Analytics SDK is unavailable
+  const sendViaGtag = () => {
     try {
       if (typeof window !== 'undefined' && typeof (window as any).gtag === 'function') {
         (window as any).gtag('event', eventName, {
@@ -683,43 +747,36 @@ export function logAnalyticsEvent(eventName: string, params?: Record<string, any
           send_to: KEYCOLLECT_MEASUREMENT_ID
         });
       }
-    } catch (gtagErr) {
+    } catch {
       // Non-blocking
     }
+  };
+
+  // 1. Firebase -> KeyCollect Analytics SDK (with GA4 gtag fallback when SDK cannot initialize or throws)
+  if (analyticsInstance) {
+    try {
+      logEvent(analyticsInstance, eventName, cleanParams);
+      console.log(`[Firebase Analytics Event] ${eventName}`, cleanParams);
+    } catch (err: any) {
+      console.warn("Failed to log analytics event to Firebase Analytics, falling back to gtag:", err?.message || err);
+      sendViaGtag();
+    }
+  } else if (!analyticsInitSettled) {
+    // Queue event until KeyCollect Analytics SDK initialization finishes
+    analyticsEventQueue.push({ eventName, params: cleanParams });
+    console.log(`[Queued Analytics Event] ${eventName}`, cleanParams);
+  } else {
+    // 2. Google Analytics 4 (GA4) Direct gtag Fallback when IndexedDB/Analytics SDK is unavailable
+    sendViaGtag();
   }
 
-  // 3. Real-time Firestore Reporting (Collection: 'analytics_events') — signed-in sessions only
+  // 3. Real-time Firestore Reporting (Collection: 'analytics_events') — flush once signed in
+  const timestamp = Date.now();
+  const createdAt = new Date(timestamp).toISOString();
   if (dbInstance && authInstance?.currentUser) {
-    try {
-      const currentUser = authInstance.currentUser;
-      const userId = currentUser.uid;
-      const userEmail = currentUser.email || 'guest';
-
-      const eventPayload = {
-        eventName,
-        params: cleanParams,
-        userId,
-        userEmail,
-        timestamp: Date.now(),
-        createdAt: new Date().toISOString()
-      };
-
-      addDoc(collection(dbInstance, 'analytics_events'), eventPayload).catch((err) => {
-        console.warn('[Firestore Analytics] Failed to write event doc:', err?.message || err);
-      });
-
-      // Keep aggregate stats per user in Firestore for fast metric summaries
-      if (userId && !currentUser.isAnonymous) {
-        const userRef = doc(dbInstance, 'users', userId);
-        setDoc(userRef, {
-          lastActiveAt: new Date().toISOString(),
-          [`analyticsStats.${eventName}`]: increment(1),
-          totalReportedEvents: increment(1)
-        }, { merge: true }).catch(() => {});
-      }
-    } catch (dbErr) {
-      // Non-blocking catch
-    }
+    writeFirestoreAnalyticsEvent(authInstance.currentUser, eventName, cleanParams, timestamp, createdAt);
+  } else if (pendingFirestoreEventsQueue.length < 30) {
+    pendingFirestoreEventsQueue.push({ eventName, params: cleanParams, timestamp, createdAt });
   }
 
   // 4. Meta Pixel (Facebook Pixel) Event Dispatching
