@@ -1,11 +1,15 @@
 import React, { useEffect, useRef } from 'react';
-import { KEYCOLLECT_LOGO_LIGHT_SRC } from './AppLogo';
+import {
+  KEYCOLLECT_LOGO_LIGHT_SRC,
+  KEYCOLLECT_LOGO_NATURAL_HEIGHT,
+  KEYCOLLECT_LOGO_NATURAL_WIDTH,
+} from './AppLogo';
 
-// Exact visible crop bounds of the full horizontal KeyCollect logo inside /keycollect-logo-light.png (1486x480)
+// Exact full-frame bounds of the tightly cropped horizontal KeyCollect logo (/keycollect-logo-light.png, 1168x226)
 const LOGO_SX = 0;
-const LOGO_SY = 142;
-const LOGO_SW = 1199;
-const LOGO_SH = 204;
+const LOGO_SY = 0;
+const LOGO_SW = KEYCOLLECT_LOGO_NATURAL_WIDTH;
+const LOGO_SH = KEYCOLLECT_LOGO_NATURAL_HEIGHT;
 const LOGO_ASPECT = LOGO_SH / LOGO_SW;
 
 export interface PropertyLifecycleConstellationProps {

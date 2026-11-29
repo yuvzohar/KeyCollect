@@ -1,13 +1,16 @@
 import React from 'react';
 import { useLanguage } from '../lib/LanguageContext';
 
-export const KEYCOLLECT_ICON_SRC = '/favicon-keycollect.png';
-export const KEYCOLLECT_LOGO_DARK_SRC = '/keycollect-logo-dark.png';
-export const KEYCOLLECT_LOGO_LIGHT_SRC = '/keycollect-logo-light.png';
+export const KEYCOLLECT_ICON_SRC = '/favicon-keycollect.png?v=2';
+export const KEYCOLLECT_LOGO_DARK_SRC = '/keycollect-logo-dark.png?v=2';
+export const KEYCOLLECT_LOGO_LIGHT_SRC = '/keycollect-logo-light.png?v=2';
+
+export const KEYCOLLECT_LOGO_NATURAL_WIDTH = 1168;
+export const KEYCOLLECT_LOGO_NATURAL_HEIGHT = 226;
 
 /**
- * KeyCollect Logo Mark (3 overlapping houses icon).
- * Renders the attached KeyCollect app icon mark cleanly across both dark and light themes.
+ * KeyCollect Logo Mark (keyring + 3 overlapping house tags icon).
+ * Renders the new KeyCollect app icon mark cleanly across both dark and light themes.
  */
 export function AppLogo({
   size = 140,
@@ -40,9 +43,8 @@ export function AppLogo({
 }
 
 /**
- * Theme-aware KeyCollect full horizontal logo (houses mark + KeyCollect wordmark).
- * Uses the attached dark-mode PNG in dark mode and the matching navy-text light-mode PNG in light mode.
- * Frames the exact visible graphic bounds (1199x204 at offset 0,142 inside 1486x480) for crisp alignment.
+ * Theme-aware KeyCollect full horizontal logo (keyring houses mark + KeyCollect wordmark).
+ * Uses the transparent dark-mode PNG (white "Key") in dark mode and light-mode PNG (black "Key") in light mode.
  */
 export function AppWordmark({
   height = 36,
@@ -56,26 +58,22 @@ export function AppWordmark({
   const { theme } = useLanguage();
   const activeTheme = forceTheme ?? theme;
   const src = activeTheme === 'light' ? KEYCOLLECT_LOGO_LIGHT_SRC : KEYCOLLECT_LOGO_DARK_SRC;
-  const width = Math.round(height * (1199 / 204));
+  const width = Math.round(height * (KEYCOLLECT_LOGO_NATURAL_WIDTH / KEYCOLLECT_LOGO_NATURAL_HEIGHT));
 
   return (
     <span
       dir="ltr"
       style={{ width, height }}
-      className={`relative inline-block overflow-hidden select-none shrink-0 align-middle ${className}`}
+      className={`relative inline-flex items-center justify-start select-none shrink-0 align-middle ${className}`}
       aria-label="KeyCollect"
     >
       <img
         src={src}
         alt="KeyCollect"
+        width={width}
+        height={height}
         draggable={false}
-        className="absolute max-w-none pointer-events-none"
-        style={{
-          width: `${(1486 / 1199) * 100}%`,
-          height: `${(480 / 204) * 100}%`,
-          left: '0%',
-          top: `${-(142 / 204) * 100}%`,
-        }}
+        className="w-full h-full object-contain object-left pointer-events-none"
       />
     </span>
   );

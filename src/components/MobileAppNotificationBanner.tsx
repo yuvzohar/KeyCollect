@@ -162,11 +162,11 @@ export function MobileAppNotificationBanner({
               {/* App Icon (KeyCollect mark) */}
               <div className="flex-shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/20 p-1 flex items-center justify-center shadow-sm">
                 <img
-                  src="/favicon-keycollect.png"
+                  src="/favicon-keycollect.png?v=2"
                   alt="KeyCollect Icon"
                   className="w-full h-full object-contain"
                   onError={(e) => {
-                    e.currentTarget.src = '/favicon.svg';
+                    e.currentTarget.src = '/favicon.svg?v=2';
                   }}
                 />
               </div>
