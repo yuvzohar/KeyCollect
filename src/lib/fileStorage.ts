@@ -26,7 +26,33 @@ const memoryStorage = new Map<string, StoredDocument>();
 let dbInstance: IDBDatabase | null = null;
 let dbOpenPromise: Promise<IDBDatabase> | null = null;
 
+function isFileStorageIdbAllowed(): boolean {
+  if (typeof window === 'undefined' || !window.indexedDB) return false;
+  if ((window as any).__pg_idb_unhealthy) return false;
+  try {
+    if (window.sessionStorage?.getItem('__pg_idb_unhealthy') === '1') {
+      (window as any).__pg_idb_unhealthy = true;
+      return false;
+    }
+    if (window.self !== window.top) return false;
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+function markFileStorageIdbUnhealthy() {
+  if (typeof window === 'undefined') return;
+  (window as any).__pg_idb_unhealthy = true;
+  try {
+    window.sessionStorage?.setItem('__pg_idb_unhealthy', '1');
+  } catch {}
+}
+
 function getIndexedDB(): Promise<IDBDatabase> {
+  if (!isFileStorageIdbAllowed()) {
+    return Promise.reject(new Error('IndexedDB bypassed due to storage constraints'));
+  }
   if (dbInstance) {
     return Promise.resolve(dbInstance);
   }
@@ -41,40 +67,68 @@ function getIndexedDB(): Promise<IDBDatabase> {
       return;
     }
 
-    try {
-      const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    const openDb = () => {
+      try {
+        const request = window.indexedDB.open(DB_NAME, DB_VERSION);
 
-      request.onupgradeneeded = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-          store.createIndex('name', 'name', { unique: false });
-        }
-      };
-
-      request.onsuccess = (event) => {
-        dbInstance = (event.target as IDBOpenDBRequest).result;
-        dbInstance.onclose = () => {
-          dbInstance = null;
-          dbOpenPromise = null;
+        request.onupgradeneeded = (event) => {
+          const db = (event.target as IDBOpenDBRequest).result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+            store.createIndex('name', 'name', { unique: false });
+          }
         };
-        dbInstance.onversionchange = () => {
-          dbInstance?.close();
-          dbInstance = null;
-          dbOpenPromise = null;
-        };
-        dbOpenPromise = null;
-        resolve(dbInstance);
-      };
 
-      request.onerror = (event) => {
-        console.warn('[FileStorage] IndexedDB open notice:', (event.target as IDBOpenDBRequest).error);
+        request.onsuccess = (event) => {
+          dbInstance = (event.target as IDBOpenDBRequest).result;
+          dbInstance.onclose = () => {
+            dbInstance = null;
+            dbOpenPromise = null;
+          };
+          dbInstance.onversionchange = () => {
+            dbInstance?.close();
+            dbInstance = null;
+            dbOpenPromise = null;
+          };
+          dbOpenPromise = null;
+          resolve(dbInstance);
+        };
+
+        request.onerror = (event) => {
+          markFileStorageIdbUnhealthy();
+          dbOpenPromise = null;
+          reject((event.target as IDBOpenDBRequest).error);
+        };
+      } catch (e) {
+        markFileStorageIdbUnhealthy();
         dbOpenPromise = null;
-        reject((event.target as IDBOpenDBRequest).error);
-      };
-    } catch (e) {
-      dbOpenPromise = null;
-      reject(e);
+        reject(e);
+      }
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.estimate) {
+      navigator.storage
+        .estimate()
+        .then((estimate) => {
+          if (
+            estimate.quota !== undefined &&
+            estimate.usage !== undefined &&
+            (estimate.quota === 0 || estimate.quota - estimate.usage < 25 * 1024 * 1024)
+          ) {
+            markFileStorageIdbUnhealthy();
+            dbOpenPromise = null;
+            reject(new Error('Insufficient IndexedDB quota'));
+            return;
+          }
+          openDb();
+        })
+        .catch(() => {
+          markFileStorageIdbUnhealthy();
+          dbOpenPromise = null;
+          reject(new Error('Storage estimate unavailable'));
+        });
+    } else {
+      openDb();
     }
   });
 
@@ -321,57 +375,64 @@ export async function getFileDataUrl(idOrName: string): Promise<string | null> {
     if (idbResult) return idbResult;
   } catch {}
 
-  // 4. Check older IndexedDB databases (v3, v2, v1)
-  if (typeof window !== 'undefined' && window.indexedDB) {
-    const legacyDbNames = [
+  // 4. Check older IndexedDB databases ONLY if IndexedDB is healthy AND indexedDB.databases() confirms they already exist
+  if (isFileStorageIdbAllowed() && typeof (window.indexedDB as any).databases === 'function') {
+    const legacyDbNames = new Set([
       'PropertyGenius_FileStorage_v3',
       'PropertyGenius_FileStorage_v2',
       'PropertyGenius_FileStorage_v1',
       'PropertyGenius_FileStorage',
       'PropertyGenius_Files'
-    ];
+    ]);
 
-    for (const oldName of legacyDbNames) {
-      try {
-        const oldResult = await new Promise<string | null>((resolve) => {
-          const req = window.indexedDB.open(oldName);
-          req.onerror = () => resolve(null);
-          req.onsuccess = () => {
-            const oldDb = req.result;
-            const storeName = oldDb.objectStoreNames.contains('documents') ? 'documents' : oldDb.objectStoreNames[0];
-            if (!storeName) {
-              oldDb.close();
-              return resolve(null);
-            }
-            try {
-              const tx = oldDb.transaction([storeName], 'readonly');
-              const store = tx.objectStore(storeName);
-              const getReq = store.get(idOrName);
-              getReq.onsuccess = () => {
+    try {
+      const existingDbs: Array<{ name?: string }> = await (window.indexedDB as any).databases();
+      const matchingLegacyNames = existingDbs
+        .map((d) => d?.name || '')
+        .filter((name) => legacyDbNames.has(name));
+
+      for (const oldName of matchingLegacyNames) {
+        try {
+          const oldResult = await new Promise<string | null>((resolve) => {
+            const req = window.indexedDB.open(oldName);
+            req.onerror = () => resolve(null);
+            req.onsuccess = () => {
+              const oldDb = req.result;
+              const storeName = oldDb.objectStoreNames.contains('documents') ? 'documents' : oldDb.objectStoreNames[0];
+              if (!storeName) {
                 oldDb.close();
-                if (getReq.result?.dataUrl) {
-                  resolve(getReq.result.dataUrl);
-                } else {
+                return resolve(null);
+              }
+              try {
+                const tx = oldDb.transaction([storeName], 'readonly');
+                const store = tx.objectStore(storeName);
+                const getReq = store.get(idOrName);
+                getReq.onsuccess = () => {
+                  oldDb.close();
+                  if (getReq.result?.dataUrl) {
+                    resolve(getReq.result.dataUrl);
+                  } else {
+                    resolve(null);
+                  }
+                };
+                getReq.onerror = () => {
+                  oldDb.close();
                   resolve(null);
-                }
-              };
-              getReq.onerror = () => {
+                };
+              } catch {
                 oldDb.close();
                 resolve(null);
-              };
-            } catch {
-              oldDb.close();
-              resolve(null);
-            }
-          };
-        });
+              }
+            };
+          });
 
-        if (oldResult) {
-          saveFileToStorage(idOrName, idOrName, 'application/pdf', oldResult).catch(() => {});
-          return oldResult;
-        }
-      } catch {}
-    }
+          if (oldResult) {
+            saveFileToStorage(idOrName, idOrName, 'application/pdf', oldResult).catch(() => {});
+            return oldResult;
+          }
+        } catch {}
+      }
+    } catch {}
   }
 
   // 5. Check Firestore subcollections or properties

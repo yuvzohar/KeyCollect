@@ -785,13 +785,21 @@ Managed via KeyCollect`;
   };
 
   const financialData = useMemo(() => {
-    const netRevenueItems: { propertyName: string, amount: number, description: string, property: Property, type: 'tenant' }[] = [];
+    const netRevenueItems: { propertyName: string, amount: number, description: string, property: Property, type: 'tenant' | 'income' }[] = [];
     const expenseItems: { propertyName: string, amount: number, description: string, property: Property, type: 'bill' }[] = [];
 
     let netRevenue = 0;
     let totalExpenses = 0;
     const limitDate = timeframeDateLimit;
     const now = new Date();
+
+    const parseCalendarDate = (dateStr?: string): Date | null => {
+      if (!dateStr) return null;
+      const m = String(dateStr).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+      const d = new Date(dateStr);
+      return isNaN(d.getTime()) ? null : d;
+    };
 
     // 1. Calculate Net Revenue
     if (timeFrame === 'all') {
@@ -812,6 +820,23 @@ Managed via KeyCollect`;
             });
           });
         }
+        // Include Calendar Income items synced for this property
+        (property.calendarEvents || []).forEach(ev => {
+          if (ev.type === 'income' && ev.status !== 'cancelled') {
+            const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+            if (rawAmt > 0) {
+              const amount = convertAmount(rawAmt, property.currency);
+              netRevenue += amount;
+              netRevenueItems.push({
+                propertyName: property.name,
+                amount,
+                description: ev.title || (language === 'he' ? 'הכנסה' : 'Income'),
+                property,
+                type: 'income'
+              });
+            }
+          }
+        });
       });
     } else {
       // Calculate Net Revenue based on active payments during the expected timeframe period
@@ -836,6 +861,24 @@ Managed via KeyCollect`;
             });
           });
         }
+        // Include Calendar Income items within timeframe
+        (property.calendarEvents || []).forEach(ev => {
+          if (ev.type === 'income' && ev.status !== 'cancelled') {
+            const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+            const evDate = parseCalendarDate(ev.date);
+            if (rawAmt > 0 && evDate && (!limitDate || evDate >= limitDate)) {
+              const amount = convertAmount(rawAmt, property.currency);
+              netRevenue += amount;
+              netRevenueItems.push({
+                propertyName: property.name,
+                amount,
+                description: `${ev.title || (language === 'he' ? 'הכנסה' : 'Income')} (${evDate.toLocaleDateString()})`,
+                property,
+                type: 'income'
+              });
+            }
+          }
+        });
       });
     }
 
@@ -878,7 +921,7 @@ Managed via KeyCollect`;
     const monthlyData = last6Months.map(m => {
       const currentMonthYear = m.year * 12 + m.month;
 
-      const income = tenants.reduce((acc, t) => {
+      let income = tenants.reduce((acc, t) => {
         const prop = properties.find(p => p.id === t.propertyId);
         if (!prop || prop.status !== 'ready') return acc;
         if (globalFilterPropertyId !== 'all' && prop.id !== globalFilterPropertyId) return acc;
@@ -899,6 +942,20 @@ Managed via KeyCollect`;
         }
         return acc;
       }, 0);
+
+      // Include Calendar Income items recorded in this month
+      properties.forEach(p => {
+        if (globalFilterPropertyId !== 'all' && p.id !== globalFilterPropertyId) return;
+        (p.calendarEvents || []).forEach(ev => {
+          if (ev.type === 'income' && ev.status !== 'cancelled') {
+            const evDate = parseCalendarDate(ev.date);
+            const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+            if (evDate && rawAmt > 0 && (evDate.getFullYear() * 12 + evDate.getMonth()) === currentMonthYear) {
+              income += convertAmount(rawAmt, p.currency);
+            }
+          }
+        });
+      });
 
       let expenses = 0;
       properties.forEach(p => {
@@ -1013,6 +1070,14 @@ Managed via KeyCollect`;
           sectors[capitalizedType].revenue += convertAmount(parseFloat(t.amount) || 0, p.currency);
         });
       }
+      (p.calendarEvents || []).forEach(ev => {
+        if (ev.type === 'income' && ev.status !== 'cancelled') {
+          const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+          if (rawAmt > 0) {
+            sectors[capitalizedType].revenue += convertAmount(rawAmt, p.currency);
+          }
+        }
+      });
     });
     
     const sectorList = Object.values(sectors).sort((a, b) => {
@@ -1152,11 +1217,41 @@ Managed via KeyCollect`;
 
   const filteredRevenueItems = useMemo(() => {
     const list: { tenant: Tenant, property: Property }[] = [];
-    properties.filter(p => p.status === 'ready').forEach(p => {
-      const pTenants = tenants.filter(t => t.propertyId === p.id);
-      pTenants.forEach(t => {
-        const convertedTenant = { ...t, amount: String(convertAmount(parseFloat(t.amount) || 0, p.currency)) };
-        list.push({ tenant: convertedTenant, property: p });
+    properties.forEach(p => {
+      if (p.status === 'ready') {
+        const pTenants = tenants.filter(t => t.propertyId === p.id);
+        pTenants.forEach(t => {
+          const convertedTenant = { ...t, amount: String(convertAmount(parseFloat(t.amount) || 0, p.currency)) };
+          list.push({ tenant: convertedTenant, property: p });
+        });
+      }
+      (p.calendarEvents || []).forEach(ev => {
+        if (ev.type === 'income' && ev.status !== 'cancelled') {
+          const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+          if (rawAmt > 0) {
+            const syntheticIncomeTenant: Tenant = {
+              id: `cal-income-${ev.id}`,
+              propertyId: p.id,
+              firstName: ev.title || 'Income',
+              lastName: '',
+              email: '',
+              phone: '',
+              address: p.address || '',
+              notes: ev.notes || '',
+              title: ev.title || 'Income',
+              startDate: ev.date || '',
+              endDate: ev.endDate || ev.date || '',
+              bookingSource: 'Calendar Income',
+              paymentFrequency: 'Once',
+              recurringDate: ev.date || '',
+              amount: String(convertAmount(rawAmt, p.currency)),
+              paymentMethod: 'Bank',
+              image: null,
+              addToContacts: false,
+            };
+            list.push({ tenant: syntheticIncomeTenant, property: p });
+          }
+        }
       });
     });
 

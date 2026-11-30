@@ -216,6 +216,13 @@ function getPropertyNetIncome(prop: any, tenantsList: any[]): number {
   });
 
   const rentSum = allPayments.reduce((sum, p) => sum + p.amount, 0);
+  const calendarIncomeSum = (prop.calendarEvents || []).reduce((sum: number, ev: any) => {
+    if (ev?.type === 'income' && ev?.status !== 'cancelled') {
+      const amt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+      if (amt > 0) return sum + amt;
+    }
+    return sum;
+  }, 0);
 
   const allPropBills = prop.bills || [];
   const billsSum = allPropBills.reduce((sum: number, bill: any) => {
@@ -235,7 +242,7 @@ function getPropertyNetIncome(prop: any, tenantsList: any[]): number {
     });
   }
 
-  return rentSum - (billsSum + milestoneExpensesSum);
+  return (rentSum + calendarIncomeSum) - (billsSum + milestoneExpensesSum);
 }
 
 interface UserProfile {

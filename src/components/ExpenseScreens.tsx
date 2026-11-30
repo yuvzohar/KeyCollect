@@ -32,6 +32,7 @@ import {
   Cell, LabelList, PieChart as RePieChart, Pie, Legend 
 } from 'recharts';
 import { useLanguage } from '../lib/LanguageContext';
+import { getCalendarStrings } from '../lib/calendarI18n';
 import { 
   Screen, TransitionDirection, Property, Bill, AppDocument, SupplierFile, SupplierService, 
   TenantFile, Tenant, AppImage, MilestoneTask, MilestoneReminder, MilestoneExpense, 
@@ -2451,6 +2452,34 @@ function Dashboard({
               {realPropertiesCount === 0 && renderFirstPropertyCard(true)}
             </section>
           )}
+
+          {/* Mobile Calendar Quick Access (between Properties and Financials) */}
+          <section>
+            <button
+              type="button"
+              onClick={() => onNavigate('calendar', 'push')}
+              className={`w-full flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl border transition-all active:scale-[0.99] cursor-pointer text-start ${
+                isLight
+                  ? 'bg-white border-[#d1dbd2] hover:border-[#2ece72] shadow-sm'
+                  : 'bg-[#141b15] border-[#263328] hover:border-[#2ece72]/60'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#2ece72]/15 text-[#2ece72] flex items-center justify-center shrink-0">
+                  <Calendar size={20} />
+                </div>
+                <div className="min-w-0">
+                  <p className={`text-sm font-extrabold leading-tight ${isLight ? 'text-[#0f1811]' : 'text-[#eef5ef]'}`}>
+                    {t.navigation.calendar}
+                  </p>
+                  <p className={`text-xs font-medium truncate mt-0.5 ${isLight ? 'text-[#556857]' : 'text-[#879a8a]'}`}>
+                    {getCalendarStrings(language).subtitle}
+                  </p>
+                </div>
+              </div>
+              <ChevronRight size={18} className={`shrink-0 ${isLight ? 'text-[#556857]' : 'text-[#879a8a]'}`} />
+            </button>
+          </section>
 
           {/* Dashboard Bento Navigation Cards (aligned with production design) */}
           <section className="grid grid-cols-2 gap-3.5">

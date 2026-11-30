@@ -4,6 +4,7 @@ export type Screen =
   | 'auth' 
   | 'splash' 
   | 'manager' 
+  | 'calendar'
   | 'dashboard' 
   | 'add' 
   | 'detail' 
@@ -73,6 +74,39 @@ export interface Property {
   createdAt?: string;
   floorPlan?: PropertyFloorPlan;
   files?: PropertyFile[];
+  calendarEvents?: CalendarCustomItem[];
+  phaseHistory?: PropertyPhaseHistory;
+}
+
+export interface PropertyPhaseHistory {
+  planningStart?: string;
+  planningEnd?: string;
+  workStart?: string;
+  workEnd?: string;
+  readyStart?: string;
+}
+
+export type CalendarItemCategory =
+  | 'milestone'
+  | 'task'
+  | 'expense'
+  | 'income'
+  | 'tenant_arrival'
+  | 'event'
+  | 'other';
+
+export interface CalendarCustomItem {
+  id: string;
+  propertyId: string;
+  type: 'event' | 'income' | 'other';
+  title: string;
+  date: string; // YYYY-MM-DD
+  endDate?: string;
+  amount?: number;
+  status: 'scheduled' | 'completed' | 'pending' | 'paid' | 'cancelled';
+  notes?: string;
+  phase?: 'planning' | 'work' | 'ready';
+  createdAt?: string;
 }
 
 export interface PropertyFile {
@@ -316,6 +350,7 @@ export interface UserProfile {
   referralSource?: string;
   referralSourceOther?: string;
   onboardingCompleted?: boolean;
+  calendarViewMode?: 'month' | 'week' | 'day';
 }
 
 export interface NavigationState {

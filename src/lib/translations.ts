@@ -102,6 +102,7 @@ export interface Translations {
   navigation: {
     dashboard: string;
     properties: string;
+    calendar: string;
     tasks: string;
     stats: string;
     settings: string;
@@ -483,6 +484,7 @@ export const translations: Record<Language, Translations> = {
     navigation: {
       dashboard: "Dashboard",
       properties: "Properties",
+      calendar: "Calendar",
       tasks: "Tasks",
       stats: "Financials",
       settings: "Settings",
@@ -895,6 +897,7 @@ export const translations: Record<Language, Translations> = {
     navigation: {
       dashboard: "Панель управления",
       properties: "Объекты",
+      calendar: "Календарь",
       tasks: "Задачи",
       stats: "Финансы",
       settings: "Настройки",
@@ -1307,6 +1310,7 @@ export const translations: Record<Language, Translations> = {
     navigation: {
       dashboard: "Tableau de bord",
       properties: "Biens",
+      calendar: "Calendrier",
       tasks: "Tâches",
       stats: "Finances",
       settings: "Paramètres",
@@ -1719,6 +1723,7 @@ export const translations: Record<Language, Translations> = {
     navigation: {
       dashboard: "仪表板",
       properties: "房产",
+      calendar: "日历",
       tasks: "任务",
       stats: "财务",
       settings: "设置",
@@ -2131,6 +2136,7 @@ export const translations: Record<Language, Translations> = {
     navigation: {
       dashboard: "ראשי",
       properties: "נכסים",
+      calendar: "יומן",
       tasks: "משימות",
       stats: "פיננסים",
       settings: "הגדרות",
@@ -2543,6 +2549,7 @@ export const translations: Record<Language, Translations> = {
     navigation: {
       dashboard: "لوحة التحكم",
       properties: "العقارات",
+      calendar: "التقويم",
       tasks: "المهام",
       stats: "المالية",
       settings: "الإعدادات",

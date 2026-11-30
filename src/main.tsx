@@ -26,11 +26,17 @@ class ErrorBoundary extends React.Component<Props, State> {
     const name = (error?.name || '').toLowerCase();
     const isBenignStorage = 
       name === 'quotaexceedederror' ||
-      (name === 'domexception' && (msg.includes('setitem') || msg.includes('quota') || msg.includes('storage'))) ||
+      name === 'aborterror' ||
+      (name === 'domexception' && (msg.includes('setitem') || msg.includes('quota') || msg.includes('storage') || msg.includes('indexeddb') || msg.includes('closing'))) ||
       msg.includes('setitem') ||
       msg.includes('quota') ||
       msg.includes('localstorage') ||
-      msg.includes('sessionstorage');
+      msg.includes('sessionstorage') ||
+      msg.includes('indexeddb') ||
+      msg.includes('leveldb') ||
+      msg.includes('file_error_no_space') ||
+      msg.includes('connection is closing') ||
+      msg.includes('chromemethodbfe');
 
     if (isBenignStorage) {
       console.warn("[ErrorBoundary] Caught benign storage quota/setItem error. Continuing gracefully:", error);

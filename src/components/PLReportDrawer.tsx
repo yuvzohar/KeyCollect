@@ -19,6 +19,7 @@ export interface Property {
   image: string | null;
   currency?: string;
   bills?: any[];
+  calendarEvents?: any[];
 }
 
 export interface Tenant {
@@ -920,6 +921,17 @@ export function PLReportDrawer({
             outstanding,
             paymentFreq: tn.paymentFrequency || 'Monthly'
           });
+        }
+      });
+
+      // Include Calendar Income items synced for this property
+      (prop.calendarEvents || []).forEach(ev => {
+        if (ev.type === 'income' && ev.status !== 'cancelled') {
+          const incAmt = Number(ev.amount) || 0;
+          if (incAmt > 0) {
+            otherPropertyIncome += incAmt;
+            propIncome += incAmt;
+          }
         }
       });
 

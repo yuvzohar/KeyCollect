@@ -737,13 +737,21 @@ function PropertyPhaseView({ property, viewPhase, onSetViewPhase, onNavigate, on
       updates.planningCompleted = nextCompleted;
       if (nextCompleted) {
         if (property.status === 'planning') nextStatus = 'work';
+        const nowIso = new Date().toISOString();
+        const nextPhaseHistory = {
+          ...(property.phaseHistory || {}),
+          planningStart: property.phaseHistory?.planningStart || property.createdAt || nowIso,
+          planningEnd: nowIso,
+          workStart: property.phaseHistory?.workStart || nowIso,
+        };
         
         // Switch OFF to ON: display confetti and show custom redirection dialog
         const updatedProp = {
           ...property,
           ...updates,
           planningCompleted: true,
-          status: nextStatus
+          status: nextStatus,
+          phaseHistory: nextPhaseHistory,
         };
         setShowConfetti(true);
         setRedirectDialog({
@@ -767,13 +775,22 @@ function PropertyPhaseView({ property, viewPhase, onSetViewPhase, onNavigate, on
       updates.workCompleted = nextCompleted;
       if (nextCompleted) {
         nextStatus = 'ready';
+        const nowIso = new Date().toISOString();
+        const nextPhaseHistory = {
+          ...(property.phaseHistory || {}),
+          planningStart: property.phaseHistory?.planningStart || property.createdAt || nowIso,
+          workStart: property.phaseHistory?.workStart || property.phaseHistory?.planningEnd || property.createdAt || nowIso,
+          workEnd: nowIso,
+          readyStart: nowIso,
+        };
         
         // Switch OFF to ON: display confetti and show custom redirection dialog
         const updatedProp = {
           ...property,
           ...updates,
           workCompleted: true,
-          status: nextStatus
+          status: nextStatus,
+          phaseHistory: nextPhaseHistory,
         };
         setShowConfetti(true);
         setRedirectDialog({
@@ -6125,7 +6142,15 @@ function PropertyReadyView({
               }];
             }).sort((a, b) => b.date.getTime() - a.date.getTime());
 
-            const rentSum = allPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+            const tenantRentSum = allPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+            const calendarIncomeSum = (property.calendarEvents || []).reduce((sum, ev) => {
+              if (ev.type === 'income' && ev.status !== 'cancelled') {
+                const amt = Number(ev.amount) || 0;
+                if (amt > 0) return sum + amt;
+              }
+              return sum;
+            }, 0);
+            const rentSum = tenantRentSum + calendarIncomeSum;
 
             const allPropBills = property.bills || [];
             const billsSum = allPropBills.reduce((sum, bill) => {

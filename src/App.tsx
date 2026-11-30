@@ -5,6 +5,7 @@ import { MobileAppNotificationBanner } from './components/MobileAppNotificationB
 import { OfflineNotificationBanner } from './components/OfflineNotificationBanner';
 import { PLReportDrawer } from './components/PLReportDrawer';
 import { FilesManagerDrawer, ManagedFileItem } from './components/FilesManagerDrawer';
+import { CalendarScreen, CalendarNavigateTarget } from './components/CalendarScreen';
 import { Navigation, AIChatWidget, PropertyListItem, CurrencyFlag, YieldDrawer, CurrencyDrawer, CalculatorDrawer, GenericDrawer, InputGroup } from "./components/LegacyHelpers";
 import { getDefaultAvatarIcon, DEFAULT_USER_ICON } from "./lib/avatar";
 import { getContractTemplate } from './services/contractTemplates';
@@ -1630,6 +1631,7 @@ function AppWrapper() {
             hubspotCustomerId,
             androidPromoShown: cloudProfile.androidPromoShown ?? true,
             toolUsage: cloudProfile.toolUsage || {},
+            calendarViewMode: cloudProfile.calendarViewMode,
           };
           setUserProfile(mergedProfile);
           
@@ -4543,6 +4545,32 @@ function AppContent({
     setIsRemindersDrawerOpen(false);
   };
 
+  const handleNavigateFromCalendar = (target: CalendarNavigateTarget) => {
+    const prop = properties.find(p => p.id === target.propertyId);
+    if (!prop) return;
+
+    setSelectedProperty(prop);
+    setViewPhase(target.phase);
+
+    if (target.type === 'task') {
+      setActiveDetailTab('Tasks');
+    } else if (target.type === 'bill') {
+      setActiveDetailTab('Expenses');
+    } else if (target.type === 'tenant') {
+      setActiveDetailTab('Tenants');
+    } else if (target.type === 'milestone_reminder') {
+      setActiveDetailTab('Milestones');
+    }
+
+    navigate('detail', 'push');
+
+    setAlertNavigationTarget({
+      type: target.type,
+      id: target.id,
+      timestamp: Date.now()
+    });
+  };
+
   const handleNavigateToFile = (item: ManagedFileItem) => {
     if (!item.reference) return;
     const prop = properties.find(p => p.id === item.reference?.propertyId);
@@ -5323,6 +5351,16 @@ function AppContent({
                 {isSidebarExpanded && <span>{t.navigation.properties}</span>}
               </button>
 
+              {/* Calendar */}
+              <button 
+                onClick={() => navigate('calendar', 'none')}
+                className={`w-full flex items-center ${isSidebarExpanded ? 'gap-4 px-4.5 py-3.5' : 'justify-center p-3.5'} ${nav.currentScreen === 'calendar' ? 'bg-[#2ece72] text-[#0e1410] font-black' : 'text-[#869486] hover:text-[#2ece72] hover:bg-white/5 font-semibold'} rounded-xl text-[15px] transition-all duration-200 cursor-pointer`}
+                title={t.navigation.calendar}
+              >
+                <Calendar size={20} />
+                {isSidebarExpanded && <span>{t.navigation.calendar}</span>}
+              </button>
+
               {/* Statistics */}
               <button 
                 onClick={() => navigate('stats', 'none')}
@@ -5709,6 +5747,25 @@ function AppContent({
               onSelectProperty={handleSelectProperty}
               onSaveTenant={onSaveTenant}
               auth={auth}
+            />
+          )}
+          {nav.currentScreen === 'calendar' && (
+            <CalendarScreen
+              properties={properties}
+              tenants={tenants}
+              userProfile={userProfile}
+              onNavigate={navigate}
+              onUpdateProperty={onUpdateProperty}
+              onSaveTenantSilent={onSaveTenantSilent || onSaveTenant}
+              onNavigateToItem={handleNavigateFromCalendar}
+              onCalendarViewModeChange={(mode) => {
+                setUserProfile(prev => ({ ...prev, calendarViewMode: mode }));
+                const uid = auth?.currentUser?.uid;
+                if (uid) {
+                  saveUserProfile(uid, { calendarViewMode: mode }).catch(() => {});
+                }
+              }}
+              currencySymbol={currencySymbol || '$'}
             />
           )}
           {nav.currentScreen === 'stats' && (

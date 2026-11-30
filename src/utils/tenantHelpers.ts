@@ -454,6 +454,18 @@ export function deduplicateTenants<T = Tenant>(tenantsList: any[]): T[] {
   return uniqueTenants;
 }
 
+// Helper to calculate total calendar income items for a property
+export function getPropertyCalendarIncomeSum(prop: Property): number {
+  const events = prop.calendarEvents || [];
+  return events.reduce((sum, ev) => {
+    if (ev.type === 'income' && ev.status !== 'cancelled') {
+      const amt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+      if (amt > 0) return sum + amt;
+    }
+    return sum;
+  }, 0);
+}
+
 // Helper to calculate property net income
 export function getPropertyNetIncome(prop: Property, tenantsList: Tenant[]): number {
   const propertyTenants = deduplicateTenants(tenantsList).filter(t => t.propertyId === prop.id);
@@ -473,6 +485,7 @@ export function getPropertyNetIncome(prop: Property, tenantsList: Tenant[]): num
   });
 
   const rentSum = allPayments.reduce((sum, p) => sum + p.amount, 0);
+  const calendarIncomeSum = getPropertyCalendarIncomeSum(prop);
   const allPropBills = prop.bills || [];
   const billsSum = allPropBills.reduce((sum: number, bill: any) => {
     const amt = parseFloat(String(bill.amount || bill.recurringAmount || 0).replace(/,/g, '')) || 0;
@@ -491,7 +504,7 @@ export function getPropertyNetIncome(prop: Property, tenantsList: Tenant[]): num
     });
   }
 
-  return rentSum - (billsSum + milestoneExpensesSum);
+  return (rentSum + calendarIncomeSum) - (billsSum + milestoneExpensesSum);
 }
 
 // Utility function to generate all instances of recurring bills/expenses

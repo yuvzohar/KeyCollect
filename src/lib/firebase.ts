@@ -2,7 +2,6 @@ import { initializeApp, setLogLevel as setFirebaseAppLogLevel } from 'firebase/a
 import { 
   initializeAuth, 
   browserLocalPersistence,
-  indexedDBLocalPersistence,
   browserSessionPersistence,
   inMemoryPersistence, 
   getAuth,
@@ -81,85 +80,69 @@ let appOpenDispatched = false;
 let analyticsReadyPromise: Promise<Analytics | null> | null = null;
 let remoteConfigReadyPromise: Promise<RemoteConfig | null> | null = null;
 
-// Check if IndexedDB is available, functional and writable (no quota or leveldb file errors)
+let idbHealthCheckPromise: Promise<boolean> | null = null;
+
+function markIndexedDbUnhealthy() {
+  if (typeof window === 'undefined') return;
+  (window as any).__pg_idb_unhealthy = true;
+  try {
+    window.sessionStorage?.setItem('__pg_idb_unhealthy', '1');
+  } catch {}
+}
+
+function isIndexedDbMarkedUnhealthy(): boolean {
+  if (typeof window === 'undefined') return true;
+  if ((window as any).__pg_idb_unhealthy) return true;
+  try {
+    if (window.sessionStorage?.getItem('__pg_idb_unhealthy') === '1') {
+      (window as any).__pg_idb_unhealthy = true;
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+// Check if IndexedDB is available and has ample free disk quota without triggering LevelDB FILE_ERROR_NO_SPACE writes
 async function isIndexedDbHealthy(): Promise<boolean> {
   if (typeof window === 'undefined' || !window.indexedDB) return false;
-  if ((window as any).__pg_idb_unhealthy) return false;
+  if (isIndexedDbMarkedUnhealthy()) return false;
 
-  // Check storage quota estimate if available
-  if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.estimate) {
-    try {
-      const estimate = await navigator.storage.estimate();
-      if (estimate.quota !== undefined && estimate.usage !== undefined) {
-        if (estimate.quota === 0 || (estimate.quota - estimate.usage) < 5 * 1024 * 1024) {
-          (window as any).__pg_idb_unhealthy = true;
-          return false;
-        }
-      }
-    } catch {}
-  }
-
+  // In embedded preview iframes or restricted sandboxes, skip IndexedDB-backed optional telemetry SDKs
+  // (Firestore already uses memoryLocalCache, Auth uses browserLocalPersistence, Analytics uses gtag + Firestore)
   try {
-    return await new Promise<boolean>((resolve) => {
-      const dbName = '__pg_idb_health_check__';
-      let done = false;
-      const finish = (val: boolean) => {
-        if (!done) {
-          done = true;
-          if (!val && typeof window !== 'undefined') {
-            (window as any).__pg_idb_unhealthy = true;
-          }
-          resolve(val);
-        }
-      };
-      try {
-        const req = window.indexedDB.open(dbName, 1);
-        req.onerror = () => finish(false);
-        req.onblocked = () => finish(false);
-        req.onupgradeneeded = (e: any) => {
-          try {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains('t')) {
-              db.createObjectStore('t');
-            }
-          } catch {
-            finish(false);
-          }
-        };
-        req.onsuccess = (e: any) => {
-          try {
-            const db = e.target.result;
-            db.onversionchange = () => { try { db.close(); } catch {} };
-            const tx = db.transaction('t', 'readwrite');
-            tx.onabort = (errEvt: any) => {
-              try { errEvt?.preventDefault?.(); } catch {}
-              try { db.close(); } catch {}
-              finish(false);
-            };
-            tx.onerror = (errEvt: any) => {
-              try { errEvt?.preventDefault?.(); } catch {}
-              try { db.close(); } catch {}
-              finish(false);
-            };
-            tx.oncomplete = () => {
-              try { db.close(); } catch {}
-              try { window.indexedDB.deleteDatabase(dbName); } catch {}
-              finish(true);
-            };
-            tx.objectStore('t').put(1, 'k');
-          } catch {
-            try { e.target.result?.close(); } catch {}
-            finish(false);
-          }
-        };
-      } catch {
-        finish(false);
-      }
-      setTimeout(() => finish(false), 500);
-    });
+    if (window.self !== window.top) {
+      markIndexedDbUnhealthy();
+      return false;
+    }
   } catch {
+    markIndexedDbUnhealthy();
     return false;
   }
+
+  if (idbHealthCheckPromise) return idbHealthCheckPromise;
+
+  idbHealthCheckPromise = (async () => {
+    // Check storage quota estimate first (non-writing check) — require >= 25 MB free headroom
+    if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.estimate) {
+      try {
+        const estimate = await navigator.storage.estimate();
+        if (estimate.quota !== undefined && estimate.usage !== undefined) {
+          const available = estimate.quota - estimate.usage;
+          if (estimate.quota === 0 || available < 25 * 1024 * 1024) {
+            markIndexedDbUnhealthy();
+            return false;
+          }
+        }
+      } catch {
+        markIndexedDbUnhealthy();
+        return false;
+      }
+    }
+
+    return !isIndexedDbMarkedUnhealthy();
+  })();
+
+  return idbHealthCheckPromise;
 }
 
 // Validate configuration before initializing unified Firebase -> KeyCollect app
@@ -176,23 +159,33 @@ if (isValidConfig) {
   console.warn("Firebase configuration is missing or invalid in firebase-applet-config.json.");
 }
 
-// Initialize official Firebase Crashlytics Web SDK connected to Firebase -> KeyCollect
+// Lazily initialize Crashlytics & Performance only when IndexedDB is healthy (both depend on @firebase/installations IDB)
 if (typeof window !== 'undefined' && appInstance) {
-  try {
-    firebaseCrashlyticsInstance = getCrashlytics(appInstance, {
-      appVersion: APP_VERSION,
-      captureUnhandledErrors: true,
-      features: [breadcrumbs()]
-    });
-    console.log(
-      "[Firebase Crashlytics] Connected to Firebase -> KeyCollect Crashlytics:",
-      keyCollectFirebaseConfig.projectId,
-      keyCollectFirebaseConfig.appId,
-      `v${APP_VERSION}`
-    );
-  } catch (crashErr) {
-    console.warn("Firebase Crashlytics Web SDK initialization notice (non-fatal):", crashErr);
-  }
+  isIndexedDbHealthy()
+    .then((healthy) => {
+      if (!healthy || !appInstance) return;
+      try {
+        firebaseCrashlyticsInstance = getCrashlytics(appInstance, {
+          appVersion: APP_VERSION,
+          captureUnhandledErrors: true,
+          features: [breadcrumbs()]
+        });
+        console.log(
+          "[Firebase Crashlytics] Connected to Firebase -> KeyCollect Crashlytics:",
+          keyCollectFirebaseConfig.projectId,
+          keyCollectFirebaseConfig.appId,
+          `v${APP_VERSION}`
+        );
+      } catch (crashErr) {
+        console.warn("Firebase Crashlytics Web SDK initialization notice (non-fatal):", crashErr);
+      }
+      try {
+        performanceInstance = getPerformance(appInstance);
+      } catch (perfErr) {
+        console.warn("Firebase Performance Monitoring initialization notice (non-fatal):", perfErr);
+      }
+    })
+    .catch(() => {});
 }
 
 export function getCrashlyticsSdkInstance(): FirebaseCrashlytics | null {
@@ -200,15 +193,6 @@ export function getCrashlyticsSdkInstance(): FirebaseCrashlytics | null {
     return firebaseCrashlyticsInstance;
   } catch {
     return null;
-  }
-}
-
-// Initialize Firebase Performance Monitoring connected to Firebase -> KeyCollect
-if (typeof window !== 'undefined' && appInstance) {
-  try {
-    performanceInstance = getPerformance(appInstance);
-  } catch (perfErr) {
-    console.warn("Firebase Performance Monitoring initialization notice (non-fatal):", perfErr);
   }
 }
 
@@ -333,6 +317,8 @@ export async function getRemoteConfigInstance(): Promise<RemoteConfig | null> {
 
   remoteConfigReadyPromise = (async () => {
     try {
+      const idbHealthy = await isIndexedDbHealthy().catch(() => false);
+      if (!idbHealthy) return null;
       const supported = await isRemoteConfigSupported().catch(() => false);
       if (supported && appInstance) {
         remoteConfigInstance = getRemoteConfig(appInstance);
@@ -423,28 +409,28 @@ if (appInstance) {
   }
 }
 
-// Initialize Auth connected to Firebase -> KeyCollect (gen-lang-client-0185361582) with local persistence
+// Initialize Auth connected to Firebase -> KeyCollect (gen-lang-client-0185361582)
+// Prefer browserLocalPersistence (localStorage) over indexedDBLocalPersistence to avoid LevelDB FILE_ERROR_NO_SPACE errors
 const targetAuthApp = analyticsAppInstance || appInstance;
 if (targetAuthApp) {
   try {
-    authInstance = getAuth(targetAuthApp);
+    authInstance = initializeAuth(targetAuthApp, {
+      persistence: [
+        browserLocalPersistence,
+        browserSessionPersistence,
+        inMemoryPersistence
+      ],
+      popupRedirectResolver: browserPopupRedirectResolver
+    });
     console.log(
       "[Firebase Auth] Connected to Firebase -> KeyCollect Authentication:",
       keyCollectFirebaseConfig.projectId,
       keyCollectFirebaseConfig.authDomain
     );
   } catch (error) {
-    console.warn("getAuth failed, using fallback initializeAuth:", error);
+    // If Auth was already initialized for this app instance, retrieve existing instance
     try {
-      authInstance = initializeAuth(targetAuthApp, {
-        persistence: [
-          indexedDBLocalPersistence,
-          browserLocalPersistence,
-          browserSessionPersistence,
-          inMemoryPersistence
-        ],
-        popupRedirectResolver: browserPopupRedirectResolver
-      });
+      authInstance = getAuth(targetAuthApp);
     } catch (innerError) {
       console.error("Critical: Failed to initialize Auth:", innerError);
     }
@@ -832,6 +818,8 @@ export async function getMessagingInstance() {
 
   cachedMessagingPromise = (async () => {
     try {
+      const idbHealthy = await isIndexedDbHealthy().catch(() => false);
+      if (!idbHealthy) return null;
       // isMessagingSupported can reject with AbortError or messaging/unsupported-browser in restricted iframes
       const supported = await isMessagingSupported().catch(() => false);
       if (supported && appInstance) {
