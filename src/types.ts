@@ -109,6 +109,50 @@ export interface CalendarCustomItem {
   createdAt?: string;
 }
 
+export type ExternalCalendarProvider =
+  | 'ical_file'
+  | 'ical_url'
+  | 'google_calendar'
+  | 'microsoft_outlook'
+  | 'apple_icloud'
+  | 'notion_calendar';
+
+export type ExternalCalendarConnectionMode = 'ical_file' | 'ical_url' | 'mcp' | 'api_key';
+
+export interface ExternalCalendarEvent {
+  id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  endDate?: string;
+  description?: string;
+  location?: string;
+  status?: 'scheduled' | 'cancelled';
+}
+
+export interface ExternalCalendarSource {
+  id: string;
+  name: string;
+  provider: ExternalCalendarProvider;
+  connectionMode: ExternalCalendarConnectionMode;
+  sourceUrl?: string;
+  mcpServerUrl?: string;
+  hasApiKey?: boolean;
+  fileName?: string;
+  color: string;
+  enabled: boolean;
+  visible: boolean;
+  lastSyncedAt: string;
+  events: ExternalCalendarEvent[];
+}
+
+export interface HolidayCountryConfig {
+  code: string; // ISO 3166-1 alpha-2 e.g. 'US', 'IL', 'GR'
+  name: string;
+  flag: string;
+  enabled: boolean;
+  visible: boolean;
+}
+
 export interface PropertyFile {
   id: string;
   name: string;
@@ -351,6 +395,8 @@ export interface UserProfile {
   referralSourceOther?: string;
   onboardingCompleted?: boolean;
   calendarViewMode?: 'month' | 'week' | 'day';
+  externalCalendars?: ExternalCalendarSource[];
+  holidayCountries?: HolidayCountryConfig[];
 }
 
 export interface NavigationState {

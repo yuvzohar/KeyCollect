@@ -11,10 +11,12 @@ import { auth } from '../lib/firebase';
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from '../lib/storage';
 import { createHubspotCustomer } from '../lib/firestoreService';
 import { adService } from '../services/adService';
-import { Screen, TransitionDirection, Property, Tenant, SupplierService, UserProfile } from '../types';
+import { Screen, TransitionDirection, Property, Tenant, SupplierService, UserProfile, ExternalCalendarSource, HolidayCountryConfig } from '../types';
 import { Navigation } from './LegacyHelpers';
 import { CustomDropdown } from './CustomDropdown';
 import { GoogleMailMcpSection } from './GoogleMailMcpSection';
+import { CalendarAppsAndHolidaysSection } from './CalendarAppsAndHolidaysSection';
+import { getCalendarStrings } from '../lib/calendarI18n';
 import { DetectedEmail } from '../services/googleMailMcpService';
 
 export function IntegrationsScreen({ 
@@ -23,7 +25,13 @@ export function IntegrationsScreen({
   setIntegrationsTrigger,
   onUpdateProperty,
   onTriggerEmailAction,
-  userProfile
+  userProfile,
+  externalCalendars = [],
+  holidayCountries = [],
+  onUpdateExternalCalendars,
+  onUpdateHolidayCountries,
+  highlightSection = null,
+  onClearHighlight,
 }: { 
   onNavigate: (s: Screen, d: TransitionDirection) => void; 
   properties: Property[]; 
@@ -31,9 +39,41 @@ export function IntegrationsScreen({
   onUpdateProperty?: (property: Property, silent?: boolean) => void;
   onTriggerEmailAction?: (email: DetectedEmail) => void;
   userProfile?: UserProfile;
+  externalCalendars?: ExternalCalendarSource[];
+  holidayCountries?: HolidayCountryConfig[];
+  onUpdateExternalCalendars?: (calendars: ExternalCalendarSource[]) => void;
+  onUpdateHolidayCountries?: (countries: HolidayCountryConfig[]) => void;
+  highlightSection?: 'calendars' | 'calendar-apps' | null;
+  onClearHighlight?: () => void;
 }) {
   const { language, theme } = useLanguage();
   const isLight = theme === 'light';
+  const calSync = getCalendarStrings(language).sync;
+  const [activeHighlight, setActiveHighlight] = useState<'calendars' | 'calendar-apps' | null>(null);
+
+  useEffect(() => {
+    if (!highlightSection) return;
+    setActiveHighlight(highlightSection);
+    const targetId =
+      highlightSection === 'calendar-apps'
+        ? 'calendar-apps-subsection'
+        : 'calendars-integration-card';
+    const scrollTimer = window.setTimeout(() => {
+      const candidates = Array.from(document.querySelectorAll<HTMLElement>(`[id="${targetId}"]`));
+      const visibleEl = candidates.find((el) => el.getClientRects().length > 0) || candidates[0];
+      if (visibleEl) {
+        visibleEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 120);
+    const clearTimer = window.setTimeout(() => {
+      setActiveHighlight(null);
+      onClearHighlight?.();
+    }, 3200);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [highlightSection, onClearHighlight]);
   
   const tr = {
     en: {
@@ -373,19 +413,19 @@ export function IntegrationsScreen({
     });
   };
 
-  const isRTL = language === 'he';
+  const isRTL = language === 'he' || language === 'ar';
 
   return (
-    <div className={`h-full overflow-y-auto ${isLight ? 'bg-[#f6f8f5] text-[#0f1811]' : 'bg-[#0e150f] text-white'} pb-32 no-scrollbar pl-0 lg:pl-[2px]" `}style={{ direction: isRTL ? 'rtl' : 'ltr' }}>
+    <div className={`h-full overflow-y-auto ${isLight ? 'bg-[#f6f8f5] text-[#0f1811]' : 'bg-[#0e150f] text-white'} pb-32 no-scrollbar pl-0 lg:pl-[2px]`} style={{ direction: isRTL ? 'rtl' : 'ltr' }}>
       {isDesktopScreen ? (
         <>
           {/* Custom Header Bar */}
-          <header className={`fixed top-0 left-0 lg:left-80 right-0 h-20 backdrop-blur-md ${isLight ? 'bg-white/90 border-b border-[#d1dbd2]' : 'bg-[#0e150f]/90 border-b border-[#3d4a3e]/10'} flex items-center justify-between px-8 z-50 border-b border-[#3d4a3e]/10`}>
+          <header className={`fixed top-0 left-0 lg:left-80 right-0 h-20 backdrop-blur-md ${isLight ? 'bg-white/90 border-b border-[#d1dbd2]' : 'bg-[#0e150f]/90 border-b border-[#3d4a3e]/10'} flex items-center justify-between px-8 z-50`}>
             <div className="flex items-center gap-4">
               <button 
                 onClick={() => onNavigate('settings', 'push_back')}
-                className={`${isLight ? 'text-[#4a5a4c] hover:text-[#129c47] hover:bg-[#eaf3eb]' : 'text-[#869486] hover:text-[#2ece72] hover:bg-[#111813]'} p-2 rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center"
-`}                title="Back to Settings"
+                className={`${isLight ? 'text-[#4a5a4c] hover:text-[#129c47] hover:bg-[#eaf3eb]' : 'text-[#869486] hover:text-[#2ece72] hover:bg-[#111813]'} p-2 rounded-xl transition-all active:scale-95 cursor-pointer flex items-center justify-center`}
+                title="Back to Settings"
               >
                 <ArrowLeft size={20} className={isRTL ? 'rotate-180' : ''} />
               </button>
@@ -399,88 +439,135 @@ export function IntegrationsScreen({
           <main className="mt-28 px-8 max-w-4xl mx-auto space-y-8 animate-fade-in">
             {/* Subtitle Description */}
             <div className="text-center mb-6">
-              <p className="text-[#869486] text-sm leading-relaxed max-w-lg mx-auto">
+              <p className={`${isLight ? 'text-[#546756]' : 'text-[#869486]'} text-sm leading-relaxed max-w-lg mx-auto`}>
                 {t.subtitle}
               </p>
             </div>
 
-            {/* Listings Section Card */}
-            <div className="bg-[#121a14] border border-[#2ece72]/30 rounded-[2rem] p-10 space-y-8 shadow-2xl relative overflow-hidden">
+            {/* Calendars Main Section Card */}
+            <div
+              id="calendars-integration-card"
+              className={`${
+                isLight
+                  ? 'bg-white border-[#cfe0d2] shadow-lg'
+                  : 'bg-[#121a14] border-[#2ece72]/30 shadow-2xl'
+              } border rounded-[2rem] p-8 lg:p-10 space-y-8 relative overflow-visible transition-all duration-500 ${
+                activeHighlight === 'calendars'
+                  ? 'ring-2 ring-[#2ece72] ring-offset-4 ring-offset-transparent'
+                  : ''
+              }`}
+            >
+              {/* Main Card Title & Subtitle */}
               <div>
-                <h2 className="text-xl font-black text-white tracking-tight">{t.listings}</h2>
-                <p className="text-sm text-[#869486] leading-relaxed mt-1">
-                  {t.listingsDesc}
+                <h2 className={`text-2xl font-black tracking-tight ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
+                  {calSync.calendarsTitle}
+                </h2>
+                <p className={`text-sm leading-relaxed mt-1 ${isLight ? 'text-[#556857]' : 'text-[#869486]'}`}>
+                  {calSync.calendarsSubtitle}
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Airbnb Row */}
-                <button
-                  onClick={() => openConfigDrawer('airbnb')}
-                  className="w-full flex flex-col justify-between p-6 rounded-2xl bg-[#111812] border border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317] transition-all text-left group cursor-pointer min-h-[160px]"
-                  style={{ textAlign: isRTL ? 'right' : 'left' }}
-                >
-                  <div className="flex items-start justify-between w-full">
-                    <div className="w-12 h-12 rounded-xl bg-[#ff5a5f]/10 border border-[#ff5a5f]/20 flex items-center justify-center text-[#ff5a5f]">
-                      <Compass size={24} />
-                    </div>
-                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
-                      isAirbnbActive ? 'bg-[#ff5a5f]/20 text-[#ff5a5f]' : 'bg-gray-500/20 text-gray-500'
-                    }`}>
-                      {isAirbnbActive ? t.active : t.inactive}
-                    </span>
-                  </div>
-                  <div className="mt-4">
-                    <h3 className="font-extrabold text-white text-base group-hover:text-[#ff5a5f] transition-colors">{t.airbnb}</h3>
-                    <p className="text-xs text-[#869486] mt-1">{t.airbnbDesc}</p>
-                  </div>
-                </button>
+              {/* Subsection 1: Accommodation Platforms */}
+              <div className="space-y-5">
+                <div>
+                  <h3 className={`text-base sm:text-lg font-extrabold tracking-tight ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
+                    {calSync.accommodationPlatformsTitle}
+                  </h3>
+                  <p className={`text-xs sm:text-sm leading-relaxed mt-1 ${isLight ? 'text-[#556857]' : 'text-[#869486]'}`}>
+                    {calSync.accommodationPlatformsSubtitle}
+                  </p>
+                </div>
 
-                {/* Booking.com Row */}
-                <button
-                  onClick={() => openConfigDrawer('booking')}
-                  className="w-full flex flex-col justify-between p-6 rounded-2xl bg-[#111812] border border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317] transition-all text-left group cursor-pointer min-h-[160px]"
-                  style={{ textAlign: isRTL ? 'right' : 'left' }}
-                >
-                  <div className="flex items-start justify-between w-full">
-                    <div className="w-12 h-12 rounded-xl bg-[#3498db]/10 border border-[#3498db]/20 flex items-center justify-center text-[#3498db]">
-                      <Globe size={24} />
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {/* Airbnb Row */}
+                  <button
+                    onClick={() => openConfigDrawer('airbnb')}
+                    className={`w-full flex flex-col justify-between p-6 rounded-2xl border transition-all group cursor-pointer min-h-[160px] ${
+                      isLight
+                        ? 'bg-[#f8fbf8] border-[#d6e2d8] hover:border-[#2ece72] hover:bg-[#eff7f1]'
+                        : 'bg-[#111812] border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317]'
+                    }`}
+                    style={{ textAlign: isRTL ? 'right' : 'left' }}
+                  >
+                    <div className="flex items-start justify-between w-full">
+                      <div className="w-12 h-12 rounded-xl bg-[#ff5a5f]/10 border border-[#ff5a5f]/20 flex items-center justify-center text-[#ff5a5f]">
+                        <Compass size={24} />
+                      </div>
+                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
+                        isAirbnbActive ? 'bg-[#ff5a5f]/20 text-[#ff5a5f]' : 'bg-gray-500/20 text-gray-500'
+                      }`}>
+                        {isAirbnbActive ? t.active : t.inactive}
+                      </span>
                     </div>
-                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
-                      isBookingActive ? 'bg-[#3498db]/20 text-[#3498db]' : 'bg-gray-500/20 text-gray-500'
-                    }`}>
-                      {isBookingActive ? t.active : t.inactive}
-                    </span>
-                  </div>
-                  <div className="mt-4">
-                    <h3 className="font-extrabold text-white text-base group-hover:text-[#3498db] transition-colors">{t.booking}</h3>
-                    <p className="text-xs text-[#869486] mt-1">{t.bookingDesc}</p>
-                  </div>
-                </button>
+                    <div className="mt-4">
+                      <h3 className={`font-extrabold text-base group-hover:text-[#ff5a5f] transition-colors ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>{t.airbnb}</h3>
+                      <p className={`text-xs mt-1 ${isLight ? 'text-[#5a6d5c]' : 'text-[#869486]'}`}>{t.airbnbDesc}</p>
+                    </div>
+                  </button>
 
-                {/* Agoda Row */}
-                <button
-                  type="button"
-                  onClick={() => openConfigDrawer('agoda')}
-                  className="w-full flex flex-col justify-between p-6 rounded-2xl bg-[#111812] border border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317] transition-all text-left group cursor-pointer min-h-[160px]"
-                  style={{ textAlign: isRTL ? 'right' : 'left' }}
-                >
-                  <div className="flex items-start justify-between w-full">
-                    <div className="w-12 h-12 rounded-xl bg-[#9b59b6]/10 border border-[#9b59b6]/20 flex items-center justify-center text-[#9b59b6]">
-                      <Layers size={21} />
+                  {/* Booking.com Row */}
+                  <button
+                    onClick={() => openConfigDrawer('booking')}
+                    className={`w-full flex flex-col justify-between p-6 rounded-2xl border transition-all group cursor-pointer min-h-[160px] ${
+                      isLight
+                        ? 'bg-[#f8fbf8] border-[#d6e2d8] hover:border-[#2ece72] hover:bg-[#eff7f1]'
+                        : 'bg-[#111812] border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317]'
+                    }`}
+                    style={{ textAlign: isRTL ? 'right' : 'left' }}
+                  >
+                    <div className="flex items-start justify-between w-full">
+                      <div className="w-12 h-12 rounded-xl bg-[#3498db]/10 border border-[#3498db]/20 flex items-center justify-center text-[#3498db]">
+                        <Globe size={24} />
+                      </div>
+                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
+                        isBookingActive ? 'bg-[#3498db]/20 text-[#3498db]' : 'bg-gray-500/20 text-gray-500'
+                      }`}>
+                        {isBookingActive ? t.active : t.inactive}
+                      </span>
                     </div>
-                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
-                      isAgodaActive ? 'bg-[#9b59b6]/20 text-[#9b59b6]' : 'bg-gray-500/20 text-gray-500'
-                    }`}>
-                      {isAgodaActive ? t.active : t.inactive}
-                    </span>
-                  </div>
-                  <div className="mt-4">
-                    <h3 className="font-extrabold text-white text-base group-hover:text-[#9b59b6] transition-colors">{t.agoda}</h3>
-                    <p className="text-xs text-[#869486] mt-1">{t.agodaDesc}</p>
-                  </div>
-                </button>
+                    <div className="mt-4">
+                      <h3 className={`font-extrabold text-base group-hover:text-[#3498db] transition-colors ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>{t.booking}</h3>
+                      <p className={`text-xs mt-1 ${isLight ? 'text-[#5a6d5c]' : 'text-[#869486]'}`}>{t.bookingDesc}</p>
+                    </div>
+                  </button>
+
+                  {/* Agoda Row */}
+                  <button
+                    type="button"
+                    onClick={() => openConfigDrawer('agoda')}
+                    className={`w-full flex flex-col justify-between p-6 rounded-2xl border transition-all group cursor-pointer min-h-[160px] ${
+                      isLight
+                        ? 'bg-[#f8fbf8] border-[#d6e2d8] hover:border-[#2ece72] hover:bg-[#eff7f1]'
+                        : 'bg-[#111812] border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317]'
+                    }`}
+                    style={{ textAlign: isRTL ? 'right' : 'left' }}
+                  >
+                    <div className="flex items-start justify-between w-full">
+                      <div className="w-12 h-12 rounded-xl bg-[#9b59b6]/10 border border-[#9b59b6]/20 flex items-center justify-center text-[#9b59b6]">
+                        <Layers size={21} />
+                      </div>
+                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
+                        isAgodaActive ? 'bg-[#9b59b6]/20 text-[#9b59b6]' : 'bg-gray-500/20 text-gray-500'
+                      }`}>
+                        {isAgodaActive ? t.active : t.inactive}
+                      </span>
+                    </div>
+                    <div className="mt-4">
+                      <h3 className={`font-extrabold text-base group-hover:text-[#9b59b6] transition-colors ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>{t.agoda}</h3>
+                      <p className={`text-xs mt-1 ${isLight ? 'text-[#5a6d5c]' : 'text-[#869486]'}`}>{t.agodaDesc}</p>
+                    </div>
+                  </button>
+                </div>
               </div>
+
+              {/* Subsections 2 & 3: Calendar Apps + Public Holidays & Observances */}
+              <CalendarAppsAndHolidaysSection
+                externalCalendars={externalCalendars}
+                holidayCountries={holidayCountries}
+                onUpdateExternalCalendars={onUpdateExternalCalendars || (() => {})}
+                onUpdateHolidayCountries={onUpdateHolidayCountries || (() => {})}
+                highlightCalendarApps={activeHighlight === 'calendar-apps'}
+              />
             </div>
 
             {/* Google Mail MCP Server Section (below Calendars) */}
@@ -492,118 +579,162 @@ export function IntegrationsScreen({
           <header className={`fixed top-0 left-0 right-0 h-20 backdrop-blur-md ${isLight ? 'bg-white/90 border-b border-[#d1dbd2]' : 'bg-[#0e150f]/90'} flex items-center justify-center px-6 z-40`}>
             <button 
               onClick={() => onNavigate('settings', 'push_back')}
-              className={`absolute ${isRTL ? 'right-6' : 'left-6'} p-2 text-[#2ECC71] hover:bg-[#1a211b] rounded-full transition-colors active:scale-95`}
+              className={`absolute ${isRTL ? 'right-6' : 'left-6'} p-2 text-[#2ECC71] ${isLight ? 'hover:bg-[#eaf3eb]' : 'hover:bg-[#1a211b]'} rounded-full transition-colors active:scale-95`}
             >
               <ArrowLeft size={28} className={isRTL ? 'rotate-180' : ''} />
             </button>
             <div className="flex flex-col items-center">
-              <h1 className="text-xl font-bold text-white tracking-tight">{t.title}</h1>
+              <h1 className={`text-xl font-bold tracking-tight ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>{t.title}</h1>
               <span className="text-[#869486] text-[10px] font-semibold uppercase tracking-widest">CONNECTIVITY</span>
             </div>
           </header>
 
           <main className="mt-24 px-5 max-w-lg mx-auto space-y-6">
             {/* Banner Slogan */}
-            <p className="text-center text-[#869486] text-sm leading-relaxed max-w-sm mx-auto">
+            <p className={`text-center text-sm leading-relaxed max-w-sm mx-auto ${isLight ? 'text-[#556857]' : 'text-[#869486]'}`}>
               {t.subtitle}
             </p>
 
-        {/* Listings Section Card */}
-        <div className="space-y-6">
-          
-          <div>
-            <h2 className={`text-lg font-bold tracking-tight ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>{t.listings}</h2>
-            <p className="text-xs text-[#869486] leading-relaxed mt-1">
-              {t.listingsDesc}
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            {/* Airbnb Row */}
-            <button
-              onClick={() => openConfigDrawer('airbnb')}
-              className="w-full flex items-center justify-between p-4 rounded-xl bg-[#111812] border border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317] transition-all text-left"
-              style={{ textAlign: isRTL ? 'right' : 'left' }}
+            {/* Calendars Card (Mobile) */}
+            <div
+              id="calendars-integration-card"
+              className={`rounded-3xl border p-5 space-y-6 transition-all duration-500 ${
+                isLight
+                  ? 'bg-white border-[#cfe0d2] shadow-md'
+                  : 'bg-[#121a14] border-[#2ece72]/30 shadow-xl'
+              } ${
+                activeHighlight === 'calendars'
+                  ? 'ring-2 ring-[#2ece72] ring-offset-2 ring-offset-transparent'
+                  : ''
+              }`}
             >
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-[#ff5a5f]/10 border border-[#ff5a5f]/20 flex items-center justify-center text-[#ff5a5f]">
-                  <Compass size={24} />
-                </div>
+              <div>
+                <h2 className={`text-xl font-black tracking-tight ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
+                  {calSync.calendarsTitle}
+                </h2>
+                <p className={`text-xs leading-relaxed mt-1 ${isLight ? 'text-[#556857]' : 'text-[#869486]'}`}>
+                  {calSync.calendarsSubtitle}
+                </p>
+              </div>
+
+              {/* Subsection 1: Accommodation Platforms */}
+              <div className="space-y-3">
                 <div>
-                  <h3 className="font-bold text-white text-base">{t.airbnb}</h3>
-                  <p className="text-xs text-[#869486]">{t.airbnbDesc}</p>
+                  <h3 className={`text-base font-extrabold tracking-tight ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
+                    {calSync.accommodationPlatformsTitle}
+                  </h3>
+                  <p className={`text-xs leading-relaxed mt-0.5 ${isLight ? 'text-[#556857]' : 'text-[#869486]'}`}>
+                    {calSync.accommodationPlatformsSubtitle}
+                  </p>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  isAirbnbActive ? 'bg-[#ff5a5f]/20 text-[#ff5a5f]' : 'bg-gray-500/20 text-gray-500'
-                }`}>
-                  {isAirbnbActive ? t.active : t.inactive}
-                </span>
-                <ChevronRight size={18} className={`text-[#869486] ${isRTL ? 'rotate-180' : ''}`} />
-              </div>
-            </button>
 
-            {/* Booking.com Row */}
-            <button
-              onClick={() => openConfigDrawer('booking')}
-              className="w-full flex items-center justify-between p-4 rounded-xl bg-[#111812] border border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317] transition-all text-left"
-              style={{ textAlign: isRTL ? 'right' : 'left' }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-[#3498db]/10 border border-[#3498db]/20 flex items-center justify-center text-[#3498db]">
-                  <Globe size={24} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-white text-base">{t.booking}</h3>
-                  <p className="text-xs text-[#869486]">{t.bookingDesc}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  isBookingActive ? 'bg-[#3498db]/20 text-[#3498db]' : 'bg-gray-500/20 text-gray-500'
-                }`}>
-                  {isBookingActive ? t.active : t.inactive}
-                </span>
-                <ChevronRight size={18} className={`text-[#869486] ${isRTL ? 'rotate-180' : ''}`} />
-              </div>
-            </button>
+                {/* Airbnb Row */}
+                <button
+                  onClick={() => openConfigDrawer('airbnb')}
+                  className={`w-full flex items-center justify-between p-4 rounded-xl border transition-all ${
+                    isLight
+                      ? 'bg-[#f8fbf8] border-[#d6e2d8] hover:border-[#2ece72]'
+                      : 'bg-[#111812] border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317]'
+                  }`}
+                  style={{ textAlign: isRTL ? 'right' : 'left' }}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-[#ff5a5f]/10 border border-[#ff5a5f]/20 flex items-center justify-center text-[#ff5a5f]">
+                      <Compass size={22} />
+                    </div>
+                    <div>
+                      <h3 className={`font-bold text-sm ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>{t.airbnb}</h3>
+                      <p className={`text-xs ${isLight ? 'text-[#5a6d5c]' : 'text-[#869486]'}`}>{t.airbnbDesc}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      isAirbnbActive ? 'bg-[#ff5a5f]/20 text-[#ff5a5f]' : 'bg-gray-500/20 text-gray-500'
+                    }`}>
+                      {isAirbnbActive ? t.active : t.inactive}
+                    </span>
+                    <ChevronRight size={18} className={`text-[#869486] ${isRTL ? 'rotate-180' : ''}`} />
+                  </div>
+                </button>
 
-            {/* Agoda Row */}
-            <button
-              type="button"
-              onClick={() => openConfigDrawer('agoda')}
-              className="w-full flex items-center justify-between p-4 rounded-xl bg-[#111812] border border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317] transition-all text-left"
-              style={{ textAlign: isRTL ? 'right' : 'left' }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-[#9b59b6]/10 border border-[#9b59b6]/20 flex items-center justify-center text-[#9b59b6]">
-                  <Layers size={21} />
-                </div>
-                <div>
-                  <h3 className="font-bold text-white text-base">{t.agoda}</h3>
-                  <p className="text-xs text-[#869486]">{t.agodaDesc}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  isAgodaActive ? 'bg-[#9b59b6]/20 text-[#9b59b6]' : 'bg-gray-500/20 text-gray-500'
-                }`}>
-                  {isAgodaActive ? t.active : t.inactive}
-                </span>
-                <ChevronRight size={18} className={`text-[#869486] ${isRTL ? 'rotate-180' : ''}`} />
-              </div>
-            </button>
+                {/* Booking.com Row */}
+                <button
+                  onClick={() => openConfigDrawer('booking')}
+                  className={`w-full flex items-center justify-between p-4 rounded-xl border transition-all ${
+                    isLight
+                      ? 'bg-[#f8fbf8] border-[#d6e2d8] hover:border-[#2ece72]'
+                      : 'bg-[#111812] border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317]'
+                  }`}
+                  style={{ textAlign: isRTL ? 'right' : 'left' }}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-[#3498db]/10 border border-[#3498db]/20 flex items-center justify-center text-[#3498db]">
+                      <Globe size={22} />
+                    </div>
+                    <div>
+                      <h3 className={`font-bold text-sm ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>{t.booking}</h3>
+                      <p className={`text-xs ${isLight ? 'text-[#5a6d5c]' : 'text-[#869486]'}`}>{t.bookingDesc}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      isBookingActive ? 'bg-[#3498db]/20 text-[#3498db]' : 'bg-gray-500/20 text-gray-500'
+                    }`}>
+                      {isBookingActive ? t.active : t.inactive}
+                    </span>
+                    <ChevronRight size={18} className={`text-[#869486] ${isRTL ? 'rotate-180' : ''}`} />
+                  </div>
+                </button>
 
-          </div>
-        </div>
+                {/* Agoda Row */}
+                <button
+                  type="button"
+                  onClick={() => openConfigDrawer('agoda')}
+                  className={`w-full flex items-center justify-between p-4 rounded-xl border transition-all ${
+                    isLight
+                      ? 'bg-[#f8fbf8] border-[#d6e2d8] hover:border-[#2ece72]'
+                      : 'bg-[#111812] border-[#2ece72]/30 hover:border-[#2ece72]/60 hover:bg-[#152317]'
+                  }`}
+                  style={{ textAlign: isRTL ? 'right' : 'left' }}
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-[#9b59b6]/10 border border-[#9b59b6]/20 flex items-center justify-center text-[#9b59b6]">
+                      <Layers size={20} />
+                    </div>
+                    <div>
+                      <h3 className={`font-bold text-sm ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>{t.agoda}</h3>
+                      <p className={`text-xs ${isLight ? 'text-[#5a6d5c]' : 'text-[#869486]'}`}>{t.agodaDesc}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      isAgodaActive ? 'bg-[#9b59b6]/20 text-[#9b59b6]' : 'bg-gray-500/20 text-gray-500'
+                    }`}>
+                      {isAgodaActive ? t.active : t.inactive}
+                    </span>
+                    <ChevronRight size={18} className={`text-[#869486] ${isRTL ? 'rotate-180' : ''}`} />
+                  </div>
+                </button>
+              </div>
 
-        {/* Google Mail MCP Server Section (below Calendars) */}
-        <div className="mt-6">
-          <GoogleMailMcpSection userProfile={userProfile} onTriggerEmailAction={onTriggerEmailAction} />
-        </div>
-      </main>
-      </>)}
+              {/* Subsections 2 & 3: Calendar Apps + Public Holidays & Observances */}
+              <CalendarAppsAndHolidaysSection
+                externalCalendars={externalCalendars}
+                holidayCountries={holidayCountries}
+                onUpdateExternalCalendars={onUpdateExternalCalendars || (() => {})}
+                onUpdateHolidayCountries={onUpdateHolidayCountries || (() => {})}
+                compact
+                highlightCalendarApps={activeHighlight === 'calendar-apps'}
+              />
+            </div>
+
+            {/* Google Mail MCP Server Section (below Calendars) */}
+            <div className="mt-6">
+              <GoogleMailMcpSection userProfile={userProfile} onTriggerEmailAction={onTriggerEmailAction} />
+            </div>
+          </main>
+        </>
+      )}
 
       {/* Slide-Up Platform Settings Overlay (Pristine execution of calendar-based ready-phase integrations) */}
       <AnimatePresence>

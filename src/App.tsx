@@ -6,6 +6,13 @@ import { OfflineNotificationBanner } from './components/OfflineNotificationBanne
 import { PLReportDrawer } from './components/PLReportDrawer';
 import { FilesManagerDrawer, ManagedFileItem } from './components/FilesManagerDrawer';
 import { CalendarScreen, CalendarNavigateTarget } from './components/CalendarScreen';
+import { ExternalCalendarSource, HolidayCountryConfig } from './types';
+import {
+  loadLocalExternalCalendars,
+  saveLocalExternalCalendars,
+  loadLocalHolidayCountries,
+  saveLocalHolidayCountries,
+} from './lib/externalCalendarService';
 import { Navigation, AIChatWidget, PropertyListItem, CurrencyFlag, YieldDrawer, CurrencyDrawer, CalculatorDrawer, GenericDrawer, InputGroup } from "./components/LegacyHelpers";
 import { getDefaultAvatarIcon, DEFAULT_USER_ICON } from "./lib/avatar";
 import { getContractTemplate } from './services/contractTemplates';
@@ -1632,6 +1639,12 @@ function AppWrapper() {
             androidPromoShown: cloudProfile.androidPromoShown ?? true,
             toolUsage: cloudProfile.toolUsage || {},
             calendarViewMode: cloudProfile.calendarViewMode,
+            externalCalendars: Array.isArray(cloudProfile.externalCalendars)
+              ? cloudProfile.externalCalendars
+              : loadLocalExternalCalendars(targetEmail),
+            holidayCountries: Array.isArray(cloudProfile.holidayCountries)
+              ? cloudProfile.holidayCountries
+              : loadLocalHolidayCountries(targetEmail),
           };
           setUserProfile(mergedProfile);
           
@@ -4571,6 +4584,35 @@ function AppContent({
     });
   };
 
+  const [integrationsHighlightSection, setIntegrationsHighlightSection] = useState<'calendars' | 'calendar-apps' | null>(null);
+
+  const handleUpdateExternalCalendars = useCallback((nextCalendars: ExternalCalendarSource[]) => {
+    setUserProfile(prev => {
+      saveLocalExternalCalendars(nextCalendars, prev?.email);
+      return { ...prev, externalCalendars: nextCalendars };
+    });
+    const uid = auth?.currentUser?.uid;
+    if (uid) {
+      saveUserProfile(uid, { externalCalendars: nextCalendars }).catch(() => {});
+    }
+  }, []);
+
+  const handleUpdateHolidayCountries = useCallback((nextCountries: HolidayCountryConfig[]) => {
+    setUserProfile(prev => {
+      saveLocalHolidayCountries(nextCountries, prev?.email);
+      return { ...prev, holidayCountries: nextCountries };
+    });
+    const uid = auth?.currentUser?.uid;
+    if (uid) {
+      saveUserProfile(uid, { holidayCountries: nextCountries }).catch(() => {});
+    }
+  }, []);
+
+  const handleOpenCalendarIntegrations = useCallback(() => {
+    setIntegrationsHighlightSection('calendar-apps');
+    navigate('integrations', 'push');
+  }, [navigate]);
+
   const handleNavigateToFile = (item: ManagedFileItem) => {
     if (!item.reference) return;
     const prop = properties.find(p => p.id === item.reference?.propertyId);
@@ -5680,6 +5722,12 @@ function AppContent({
               userProfile={userProfile}
               onUpdateProperty={onUpdateProperty}
               onTriggerEmailAction={handleGmailNotificationAction}
+              externalCalendars={userProfile.externalCalendars || []}
+              holidayCountries={userProfile.holidayCountries || []}
+              onUpdateExternalCalendars={handleUpdateExternalCalendars}
+              onUpdateHolidayCountries={handleUpdateHolidayCountries}
+              highlightSection={integrationsHighlightSection}
+              onClearHighlight={() => setIntegrationsHighlightSection(null)}
             />
           )}
           {nav.currentScreen === 'notifications' && (
@@ -5766,6 +5814,11 @@ function AppContent({
                 }
               }}
               currencySymbol={currencySymbol || '$'}
+              externalCalendars={userProfile.externalCalendars || []}
+              holidayCountries={userProfile.holidayCountries || []}
+              onUpdateExternalCalendars={handleUpdateExternalCalendars}
+              onUpdateHolidayCountries={handleUpdateHolidayCountries}
+              onOpenCalendarIntegrations={handleOpenCalendarIntegrations}
             />
           )}
           {nav.currentScreen === 'stats' && (

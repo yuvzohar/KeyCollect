@@ -22,8 +22,15 @@ import {
   Info,
   Filter,
   ArrowLeft,
-  Bell,
   Settings,
+  Upload,
+  Link2,
+  Eye,
+  EyeOff,
+  Globe,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   Property,
@@ -36,6 +43,8 @@ import {
   Milestone,
   MilestoneTask,
   UserProfile,
+  ExternalCalendarSource,
+  HolidayCountryConfig,
 } from '../types';
 import { useLanguage } from '../lib/LanguageContext';
 import { getCalendarStrings } from '../lib/calendarI18n';
@@ -45,6 +54,13 @@ import { checkIsPaidPremiumActive, getTrialStatus } from '../utils/tenantHelpers
 import { getDefaultAvatarIcon, DEFAULT_USER_ICON } from '../lib/avatar';
 import { getPropertyCurrency } from '../utils/propertyHelpers';
 import { safeLocalStorageGetItem, safeLocalStorageSetItem } from '../lib/storage';
+import {
+  fetchPublicHolidays,
+  MAX_EXTERNAL_CALENDARS,
+  parseAndValidateICal,
+  pickNextCalendarColor,
+  PublicHolidayItem,
+} from '../lib/externalCalendarService';
 
 export type CalendarViewMode = 'month' | 'week' | 'day';
 
@@ -65,6 +81,11 @@ interface CalendarScreenProps {
   onNavigateToItem: (target: CalendarNavigateTarget) => void;
   onCalendarViewModeChange?: (mode: CalendarViewMode) => void;
   currencySymbol?: string;
+  externalCalendars?: ExternalCalendarSource[];
+  holidayCountries?: HolidayCountryConfig[];
+  onUpdateExternalCalendars?: (calendars: ExternalCalendarSource[]) => void;
+  onUpdateHolidayCountries?: (countries: HolidayCountryConfig[]) => void;
+  onOpenCalendarIntegrations?: () => void;
 }
 
 type CalendarStatusKey =
@@ -96,6 +117,13 @@ interface CalendarEntry {
   navigable: boolean;
   navTarget?: CalendarNavigateTarget;
   customEventId?: string; // present for property.calendarEvents items
+  entrySource?: 'native' | 'external' | 'holiday';
+  externalCalendarId?: string;
+  externalCalendarName?: string;
+  externalColor?: string;
+  holidayFlag?: string;
+  holidayCountryName?: string;
+  location?: string;
 }
 
 type ViewMode = CalendarViewMode;
@@ -646,10 +674,16 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   onNavigateToItem,
   onCalendarViewModeChange,
   currencySymbol = '$',
+  externalCalendars = [],
+  holidayCountries = [],
+  onUpdateExternalCalendars,
+  onUpdateHolidayCountries,
+  onOpenCalendarIntegrations,
 }) => {
   const { t, language, isRTL, theme } = useLanguage();
   const isLight = theme === 'light';
   const cs = useMemo(() => getCalendarStrings(language), [language]);
+  const syncStrings = cs.sync;
   const sevenDaysTrialEnabled = useSevenDaysTrial();
   const isPaidPro = checkIsPaidPremiumActive(userProfile);
   const trialStatus = getTrialStatus(userProfile, sevenDaysTrialEnabled);
@@ -711,6 +745,13 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   const [isTypeFilterOpen, setIsTypeFilterOpen] = useState(false);
   const typeFilterRef = useRef<HTMLDivElement>(null);
 
+  // Sync & External Calendars Popover state
+  const [isSyncPopoverOpen, setIsSyncPopoverOpen] = useState(false);
+  const syncPopoverRef = useRef<HTMLDivElement>(null);
+  const icalFileInputRef = useRef<HTMLInputElement>(null);
+  const [syncNotice, setSyncNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [loadedHolidays, setLoadedHolidays] = useState<PublicHolidayItem[]>([]);
+
   // Day overflow popover state ("+N more")
   const [overflowDayKey, setOverflowDayKey] = useState<string | null>(null);
 
@@ -739,17 +780,101 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   const [formTenantPhone, setFormTenantPhone] = useState('');
   const [formBookingSource, setFormBookingSource] = useState('Direct');
 
-  // Close type filter dropdown on outside click
+  // Fetch official public holidays for active enabled+visible holiday countries
+  const activeCursorYear = cursorDate.getFullYear();
   useEffect(() => {
-    if (!isTypeFilterOpen) return;
+    const activeCountries = holidayCountries.filter((c) => c.enabled && c.visible);
+    if (activeCountries.length === 0) {
+      setLoadedHolidays([]);
+      return;
+    }
+    let cancelled = false;
+    const yearsToLoad = [activeCursorYear - 1, activeCursorYear, activeCursorYear + 1].filter(
+      (y) => y >= 2020 && y <= 2035
+    );
+    Promise.all(
+      activeCountries.flatMap((country) =>
+        yearsToLoad.map((yr) => fetchPublicHolidays(country, yr))
+      )
+    )
+      .then((chunks) => {
+        if (cancelled) return;
+        const merged = chunks.flat();
+        setLoadedHolidays(merged);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadedHolidays([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [holidayCountries, activeCursorYear]);
+
+  // Direct .ics upload inside Calendar page
+  const handleQuickIcalUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (externalCalendars.length >= MAX_EXTERNAL_CALENDARS) {
+      setSyncNotice({ type: 'error', message: syncStrings.limitReachedWarning });
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      setSyncNotice({ type: 'error', message: 'iCal file exceeds the 3MB size limit.' });
+      return;
+    }
+
+    try {
+      const rawText = await file.text();
+      const baseName = file.name.replace(/\.(ics|ical|ifb|icalendar)$/i, '') || 'Imported iCal';
+      const parsed = parseAndValidateICal(rawText, baseName);
+      if (!parsed.valid) {
+        setSyncNotice({ type: 'error', message: parsed.error || syncStrings.invalidIcalError });
+        return;
+      }
+
+      const newCal: ExternalCalendarSource = {
+        id: `ext-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: parsed.calendarName || baseName,
+        provider: 'ical_file',
+        connectionMode: 'ical_file',
+        fileName: file.name,
+        color: pickNextCalendarColor(externalCalendars),
+        enabled: true,
+        visible: true,
+        lastSyncedAt: new Date().toISOString(),
+        events: parsed.events,
+      };
+
+      onUpdateExternalCalendars?.([...externalCalendars, newCal]);
+      setSyncNotice({
+        type: 'success',
+        message: `${syncStrings.importSuccess} (${syncStrings.eventsCount.replace(
+          '{count}',
+          String(parsed.events.length)
+        )})`,
+      });
+      window.setTimeout(() => setSyncNotice(null), 4500);
+    } catch {
+      setSyncNotice({ type: 'error', message: syncStrings.invalidIcalError });
+    }
+  };
+
+  // Close type filter & sync popovers on outside click
+  useEffect(() => {
+    if (!isTypeFilterOpen && !isSyncPopoverOpen) return;
     const handler = (e: MouseEvent) => {
-      if (typeFilterRef.current && !typeFilterRef.current.contains(e.target as Node)) {
+      if (isTypeFilterOpen && typeFilterRef.current && !typeFilterRef.current.contains(e.target as Node)) {
         setIsTypeFilterOpen(false);
+      }
+      if (isSyncPopoverOpen && syncPopoverRef.current && !syncPopoverRef.current.contains(e.target as Node)) {
+        setIsSyncPopoverOpen(false);
       }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
-  }, [isTypeFilterOpen]);
+  }, [isTypeFilterOpen, isSyncPopoverOpen]);
 
   // Dismiss pinned tooltip on Escape
   useEffect(() => {
@@ -758,6 +883,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         setTooltipState(null);
         setOverflowDayKey(null);
         setIsCreateOpen(false);
+        setIsSyncPopoverOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1043,14 +1169,85 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
       });
     });
 
-    // Sort deterministically: date asc, active property first when filtered, then category
+    // 6. Synced External Calendars (iCal files, iCal URLs, Calendar Apps)
+    externalCalendars
+      .filter((cal) => cal.enabled && cal.visible)
+      .forEach((cal) => {
+        (cal.events || []).forEach((ev, idx) => {
+          const dKey = parseFlexibleDateKey(ev.date);
+          if (!dKey) return;
+          const endKey = parseFlexibleDateKey(ev.endDate) || undefined;
+          items.push({
+            id: `ext-${cal.id}-${ev.id || idx}-${dKey}`,
+            sourceId: ev.id || `${idx}`,
+            propertyId: '__external__',
+            propertyName: cal.name,
+            propertyImage: null,
+            currencySymbol,
+            category: 'event',
+            title: ev.title || syncStrings.externalCalendarType,
+            dateKey: dKey,
+            endDateKey: endKey,
+            status: ev.status === 'cancelled' ? 'cancelled' : dKey < todayKey ? 'past' : 'scheduled',
+            phase: 'ready',
+            notes: ev.description || undefined,
+            location: ev.location || undefined,
+            navigable: false,
+            entrySource: 'external',
+            externalCalendarId: cal.id,
+            externalCalendarName: cal.name,
+            externalColor: cal.color || '#6366f1',
+          });
+        });
+      });
+
+    // 7. Public Holidays & Observances
+    loadedHolidays.forEach((hol) => {
+      const dKey = parseFlexibleDateKey(hol.date);
+      if (!dKey) return;
+      items.push({
+        id: `hol-${hol.countryCode}-${hol.id}-${dKey}`,
+        sourceId: hol.id,
+        propertyId: '__holiday__',
+        propertyName: `${hol.flag} ${hol.countryName}`,
+        propertyImage: null,
+        currencySymbol,
+        category: 'event',
+        title: hol.name,
+        dateKey: dKey,
+        status: dKey < todayKey ? 'past' : 'scheduled',
+        phase: 'ready',
+        notes: hol.localName && hol.localName !== hol.name ? hol.localName : undefined,
+        navigable: false,
+        entrySource: 'holiday',
+        holidayFlag: hol.flag,
+        holidayCountryName: hol.countryName,
+      });
+    });
+
+    // Sort deterministically: holidays first on day, then native/external by title
     items.sort((a, b) => {
       if (a.dateKey !== b.dateKey) return a.dateKey.localeCompare(b.dateKey);
+      const aRank = a.entrySource === 'holiday' ? 0 : a.entrySource === 'external' ? 2 : 1;
+      const bRank = b.entrySource === 'holiday' ? 0 : b.entrySource === 'external' ? 2 : 1;
+      if (aRank !== bRank) return aRank - bRank;
       return a.title.localeCompare(b.title);
     });
 
     return items;
-  }, [properties, tenants, todayKey, currencySymbol, cs.types.milestone, cs.types.task, cs.types.expense, cs.types.tenant_arrival]);
+  }, [
+    properties,
+    tenants,
+    externalCalendars,
+    loadedHolidays,
+    todayKey,
+    currencySymbol,
+    cs.types.milestone,
+    cs.types.task,
+    cs.types.expense,
+    cs.types.tenant_arrival,
+    syncStrings.externalCalendarType,
+  ]);
 
   // Apply type filter (Note: Property filter does NOT remove other properties — it renders them semi-shown!)
   const visibleEntries = useMemo(() => {
@@ -1459,21 +1656,46 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
 
   const isEntryInactive = useCallback(
     (entry: CalendarEntry) =>
-      selectedPropertyFilter !== 'all' && entry.propertyId !== selectedPropertyFilter,
+      selectedPropertyFilter !== 'all' &&
+      entry.entrySource !== 'external' &&
+      entry.entrySource !== 'holiday' &&
+      entry.propertyId !== selectedPropertyFilter,
     [selectedPropertyFilter]
   );
 
   const renderEntryChip = (entry: CalendarEntry, compact = true) => {
+    const isExternal = entry.entrySource === 'external';
+    const isHoliday = entry.entrySource === 'holiday';
     const style = CATEGORY_STYLES[entry.category];
-    const Icon = style.icon;
+    const Icon = isExternal ? Link2 : isHoliday ? Globe : style.icon;
     const inactive = isEntryInactive(entry);
-    const chipTheme = isLight ? style.chipLight : style.chipDark;
+    const chipTheme = isHoliday
+      ? isLight
+        ? 'bg-amber-50/95 border-amber-400/75 text-amber-950 hover:bg-amber-100'
+        : 'bg-amber-500/15 border-amber-400/45 text-amber-200 hover:bg-amber-500/25'
+      : isExternal
+      ? isLight
+        ? 'bg-indigo-50/80 border-dashed text-indigo-950 hover:bg-indigo-100/80'
+        : 'bg-indigo-500/12 border-dashed text-indigo-100 hover:bg-indigo-500/22'
+      : isLight
+      ? style.chipLight
+      : style.chipDark;
+
+    const externalAccentStyle: React.CSSProperties | undefined = isExternal
+      ? {
+          borderColor: `${entry.externalColor || '#6366f1'}88`,
+          borderInlineStartWidth: '3px',
+          borderInlineStartStyle: 'solid',
+          borderInlineStartColor: entry.externalColor || '#6366f1',
+        }
+      : undefined;
 
     return (
       <div
         key={entry.id}
         role="button"
         tabIndex={0}
+        style={externalAccentStyle}
         onMouseEnter={(e) => handleEntryMouseEnter(entry, e.currentTarget)}
         onMouseLeave={handleEntryMouseLeave}
         onClick={(e) => handleEntryClick(entry, e.currentTarget, e)}
@@ -1491,8 +1713,27 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             : 'opacity-100'
         }`}
       >
-        <Icon size={compact ? 11 : 13} className="shrink-0 opacity-90" />
+        {isHoliday && entry.holidayFlag ? (
+          <span className="shrink-0 text-[11px] leading-none">{entry.holidayFlag}</span>
+        ) : (
+          <Icon
+            size={compact ? 11 : 13}
+            className="shrink-0 opacity-90"
+            style={isExternal ? { color: entry.externalColor || '#6366f1' } : undefined}
+          />
+        )}
         <span className="truncate font-semibold flex-1">{entry.title}</span>
+        {!compact && isExternal && entry.externalCalendarName && (
+          <span
+            className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md opacity-90"
+            style={{
+              backgroundColor: `${entry.externalColor || '#6366f1'}22`,
+              color: entry.externalColor || '#6366f1',
+            }}
+          >
+            {entry.externalCalendarName}
+          </span>
+        )}
         {!compact && entry.amount !== undefined && (
           <span className="shrink-0 font-bold tabular-nums opacity-90">
             {entry.currencySymbol}
@@ -1522,13 +1763,15 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
   const renderTooltipPortal = () => {
     if (!tooltipState) return null;
     const { entry, rect, pinned } = tooltipState;
+    const isExternal = entry.entrySource === 'external';
+    const isHoliday = entry.entrySource === 'holiday';
     const style = CATEGORY_STYLES[entry.category];
-    const Icon = style.icon;
+    const Icon = isExternal ? Link2 : isHoliday ? Globe : style.icon;
     const inactive = isEntryInactive(entry);
     const canDeleteCustom = Boolean(entry.customEventId);
 
     const tooltipWidth = 288;
-    const estimatedHeight = canDeleteCustom ? 248 : 206;
+    const estimatedHeight = canDeleteCustom || isExternal || isHoliday ? 250 : 206;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
 
@@ -1568,10 +1811,24 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
             <div className="flex items-start gap-2 min-w-0">
               <span
                 className={`mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 border ${
-                  isLight ? style.chipLight : style.chipDark
+                  isHoliday
+                    ? isLight
+                      ? 'bg-amber-50 border-amber-300 text-amber-700'
+                      : 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+                    : isExternal
+                    ? isLight
+                      ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                      : 'bg-indigo-500/15 border-indigo-400/35 text-indigo-300'
+                    : isLight
+                    ? style.chipLight
+                    : style.chipDark
                 }`}
               >
-                <Icon size={13} />
+                {isHoliday && entry.holidayFlag ? (
+                  <span className="text-xs leading-none">{entry.holidayFlag}</span>
+                ) : (
+                  <Icon size={13} />
+                )}
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-bold leading-snug break-words">
@@ -1612,7 +1869,11 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
           >
             <div className="flex items-center justify-between gap-3">
               <span className={isLight ? 'text-[#5f7261]' : 'text-[#859688]'}>
-                {cs.tooltip.property}
+                {isHoliday
+                  ? syncStrings.countryLabel
+                  : isExternal
+                  ? syncStrings.sourceLabel
+                  : cs.tooltip.property}
               </span>
               <span className="font-semibold truncate max-w-[165px] text-end">
                 {entry.propertyName}
@@ -1625,10 +1886,24 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               </span>
               <span
                 className={`font-semibold ${
-                  isLight ? style.textLight : style.textDark
+                  isHoliday
+                    ? isLight
+                      ? 'text-amber-700'
+                      : 'text-amber-300'
+                    : isExternal
+                    ? isLight
+                      ? 'text-indigo-700'
+                      : 'text-indigo-300'
+                    : isLight
+                    ? style.textLight
+                    : style.textDark
                 }`}
               >
-                {cs.types[entry.category]}
+                {isHoliday
+                  ? syncStrings.publicHolidayType
+                  : isExternal
+                  ? syncStrings.externalCalendarType
+                  : cs.types[entry.category]}
               </span>
             </div>
 
@@ -1665,12 +1940,25 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3">
-              <span className={isLight ? 'text-[#5f7261]' : 'text-[#859688]'}>
-                {cs.tooltip.phase}
-              </span>
-              <span className="font-medium">{cs.phases[entry.phase]}</span>
-            </div>
+            {entry.location && (
+              <div className="flex items-center justify-between gap-3">
+                <span className={isLight ? 'text-[#5f7261]' : 'text-[#859688]'}>
+                  {syncStrings.locationLabel}
+                </span>
+                <span className="font-medium truncate max-w-[165px] text-end">
+                  {entry.location}
+                </span>
+              </div>
+            )}
+
+            {!isExternal && !isHoliday && (
+              <div className="flex items-center justify-between gap-3">
+                <span className={isLight ? 'text-[#5f7261]' : 'text-[#859688]'}>
+                  {cs.tooltip.phase}
+                </span>
+                <span className="font-medium">{cs.phases[entry.phase]}</span>
+              </div>
+            )}
 
             {entry.notes && (
               <div
@@ -1701,27 +1989,44 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               <span>{cs.clickToOpen}</span>
               <ArrowUpRight size={13} />
             </div>
-          ) : (
-            canDeleteCustom && (
-              <div
-                className={`mt-2.5 pt-2 border-t flex items-center justify-end ${
-                  isLight ? 'border-[#e8efe9]' : 'border-[#222e24]'
-                }`}
+          ) : canDeleteCustom ? (
+            <div
+              className={`mt-2.5 pt-2 border-t flex items-center justify-end ${
+                isLight ? 'border-[#e8efe9]' : 'border-[#222e24]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDeleteCustomEvent(entry);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
               >
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeleteCustomEvent(entry);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                >
-                  <Trash2 size={13} />
-                  {cs.deleteItem}
-                </button>
-              </div>
-            )
-          )}
+                <Trash2 size={13} />
+                {cs.deleteItem}
+              </button>
+            </div>
+          ) : (isExternal || isHoliday) && pinned && onOpenCalendarIntegrations ? (
+            <div
+              className={`mt-2.5 pt-2 border-t flex items-center justify-end ${
+                isLight ? 'border-[#e8efe9]' : 'border-[#222e24]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setTooltipState(null);
+                  onOpenCalendarIntegrations();
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-[#2ece72] hover:bg-[#2ece72]/10 transition-colors cursor-pointer"
+              >
+                <span>{syncStrings.manageInIntegrations}</span>
+                <ArrowUpRight size={13} />
+              </button>
+            </div>
+          ) : null}
         </div>
       </>,
       document.body
@@ -2309,30 +2614,15 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
 
             <button
               type="button"
-              onClick={(e) => {
-                e.preventDefault();
-                window.dispatchEvent(new CustomEvent('open_reminders_drawer'));
+              onClick={() => {
+                if (onOpenCalendarIntegrations) {
+                  onOpenCalendarIntegrations();
+                } else {
+                  onNavigate('integrations', 'push');
+                }
               }}
-              data-desktop-bell="true"
-              aria-label={t.settings.notifications}
-              className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer relative ${
-                isLight
-                  ? 'bg-[#eef3ef] text-[#1a251c] hover:text-[#129c47] hover:bg-[#e3ece5]'
-                  : 'bg-white/5 text-[#869486] hover:text-[#2ece72] hover:bg-white/10'
-              }`}
-            >
-              <Bell size={18} />
-              <span
-                className={`absolute top-1.5 end-1.5 w-2.5 h-2.5 rounded-full bg-[#e74c3c] border-2 ${
-                  isLight ? 'border-[#eef3ef]' : 'border-[#0e1410]'
-                }`}
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate('settings', 'push')}
               aria-label={t.navigation.settings}
+              title={syncStrings.calendarAppsTitle}
               className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
                 isLight
                   ? 'bg-[#eef3ef] text-[#1a251c] hover:text-[#129c47] hover:bg-[#e3ece5]'
@@ -2514,6 +2804,270 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                       </button>
                     );
                   })}
+                </div>
+              )}
+            </div>
+
+            {/* Sync & External Calendars Popover Button */}
+            <div ref={syncPopoverRef} className="relative">
+              <input
+                ref={icalFileInputRef}
+                type="file"
+                accept=".ics,.ical,text/calendar"
+                onChange={handleQuickIcalUpload}
+                className="hidden"
+              />
+              {(() => {
+                const activeLayerCount =
+                  externalCalendars.filter((c) => c.enabled && c.visible).length +
+                  holidayCountries.filter((c) => c.enabled && c.visible).length;
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setIsSyncPopoverOpen((v) => !v)}
+                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                      activeLayerCount > 0
+                        ? 'border-[#2ece72] text-[#2ece72] bg-[#2ece72]/10'
+                        : isLight
+                        ? 'bg-white border-[#d6e0d7] text-[#2c3d2e] hover:border-[#2ece72]'
+                        : 'bg-[#151c16] border-[#263228] text-[#d3e0d5] hover:border-[#2ece72]/60'
+                    }`}
+                  >
+                    <RefreshCw size={14} />
+                    <span className="hidden sm:inline">{syncStrings.syncCalendarsBtn}</span>
+                    {activeLayerCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#2ece72] text-[#0d140f] text-[10px] font-black">
+                        {activeLayerCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
+
+              {isSyncPopoverOpen && (
+                <div
+                  className={`absolute z-50 mt-2 w-80 sm:w-96 rounded-2xl border shadow-2xl overflow-hidden ${
+                    isRTL ? 'left-0' : 'right-0'
+                  } ${
+                    isLight
+                      ? 'bg-white border-[#d2ded4] text-[#0f1811]'
+                      : 'bg-[#131b14] border-[#29382c] text-[#eef5ef]'
+                  }`}
+                >
+                  {/* Popover Header */}
+                  <div
+                    className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${
+                      isLight ? 'border-[#e6eee7]' : 'border-[#212d23]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold truncate">{syncStrings.syncPopoverTitle}</p>
+                      <p className={`text-[11px] truncate ${isLight ? 'text-[#5b6e5d]' : 'text-[#849687]'}`}>
+                        {syncStrings.syncPopoverSubtitle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsSyncPopoverOpen(false)}
+                      className={`p-1 rounded-lg cursor-pointer ${
+                        isLight ? 'hover:bg-[#edf3ee]' : 'hover:bg-white/10'
+                      }`}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  {/* Body */}
+                  <div className="p-3.5 space-y-3.5 max-h-[65vh] overflow-y-auto">
+                    {/* Quick Import .ics Button */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-[#556857]' : 'text-[#849687]'}`}>
+                          {syncStrings.externalLayersHeading}
+                        </span>
+                        <span className={`text-[11px] font-bold ${isLight ? 'text-[#556857]' : 'text-[#849687]'}`}>
+                          {syncStrings.calendarsLimitBadge
+                            .replace('{count}', String(externalCalendars.length))
+                            .replace('{max}', String(MAX_EXTERNAL_CALENDARS))}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={externalCalendars.length >= MAX_EXTERNAL_CALENDARS}
+                        onClick={() => icalFileInputRef.current?.click()}
+                        className={`w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                          isLight
+                            ? 'bg-[#f4fbf6] border-[#2ece72] text-[#117a3e] hover:bg-[#e7f7ec]'
+                            : 'bg-[#2ece72]/12 border-[#2ece72]/40 text-[#2ece72] hover:bg-[#2ece72]/20'
+                        }`}
+                      >
+                        <Upload size={14} />
+                        <span>{syncStrings.uploadIcalBtn}</span>
+                      </button>
+
+                      {syncNotice && (
+                        <div
+                          className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[11px] font-semibold ${
+                            syncNotice.type === 'success'
+                              ? isLight
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                : 'bg-[#2ece72]/12 border-[#2ece72]/30 text-[#8ff0b7]'
+                              : isLight
+                              ? 'bg-rose-50 border-rose-200 text-rose-800'
+                              : 'bg-rose-500/12 border-rose-500/30 text-rose-300'
+                          }`}
+                        >
+                          {syncNotice.type === 'success' ? (
+                            <CheckCircle2 size={14} className="shrink-0" />
+                          ) : (
+                            <AlertCircle size={14} className="shrink-0" />
+                          )}
+                          <span>{syncNotice.message}</span>
+                        </div>
+                      )}
+
+                      {/* Connected / Uploaded External Calendars List */}
+                      {externalCalendars.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {externalCalendars.map((cal) => (
+                            <div
+                              key={cal.id}
+                              className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border ${
+                                isLight
+                                  ? 'bg-[#f8fbf8] border-[#dce7dd]'
+                                  : 'bg-[#0e140f] border-[#223025]'
+                              } ${!cal.enabled || !cal.visible ? 'opacity-60' : ''}`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: cal.color }}
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold truncate">{cal.name}</p>
+                                  <p className={`text-[10px] ${isLight ? 'text-[#5f7261]' : 'text-[#7f9283]'}`}>
+                                    {syncStrings.eventsCount.replace('{count}', String(cal.events?.length || 0))}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  title={cal.visible ? syncStrings.hideLayer : syncStrings.showLayer}
+                                  onClick={() =>
+                                    onUpdateExternalCalendars?.(
+                                      externalCalendars.map((c) =>
+                                        c.id === cal.id ? { ...c, visible: !c.visible } : c
+                                      )
+                                    )
+                                  }
+                                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                    isLight ? 'hover:bg-[#e8f0e9]' : 'hover:bg-white/10'
+                                  }`}
+                                >
+                                  {cal.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                                </button>
+                                <button
+                                  type="button"
+                                  title={syncStrings.deleteCalendarBtn}
+                                  onClick={() =>
+                                    onUpdateExternalCalendars?.(
+                                      externalCalendars.filter((c) => c.id !== cal.id)
+                                    )
+                                  }
+                                  className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/12 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Public Holidays Layers */}
+                    {holidayCountries.length > 0 && (
+                      <div
+                        className={`pt-3 border-t space-y-1.5 ${
+                          isLight ? 'border-[#e6eee7]' : 'border-[#212d23]'
+                        }`}
+                      >
+                        <span className={`block text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-[#556857]' : 'text-[#849687]'}`}>
+                          {syncStrings.holidaysLayersHeading}
+                        </span>
+                        {holidayCountries.map((hc) => (
+                          <div
+                            key={hc.code}
+                            className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border ${
+                              isLight
+                                ? 'bg-amber-50/60 border-amber-200/80'
+                                : 'bg-amber-500/8 border-amber-400/20'
+                            } ${!hc.visible ? 'opacity-60' : ''}`}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-sm leading-none">{hc.flag}</span>
+                              <span className="text-xs font-bold truncate">{hc.name}</span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                title={hc.visible ? syncStrings.hideLayer : syncStrings.showLayer}
+                                onClick={() =>
+                                  onUpdateHolidayCountries?.(
+                                    holidayCountries.map((c) =>
+                                      c.code === hc.code ? { ...c, visible: !c.visible } : c
+                                    )
+                                  )
+                                }
+                                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                  isLight ? 'hover:bg-amber-100' : 'hover:bg-white/10'
+                                }`}
+                              >
+                                {hc.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+                              </button>
+                              <button
+                                type="button"
+                                title={syncStrings.deleteCalendarBtn}
+                                onClick={() =>
+                                  onUpdateHolidayCountries?.(
+                                    holidayCountries.filter((c) => c.code !== hc.code)
+                                  )
+                                }
+                                className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-500/12 transition-colors cursor-pointer"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Footer Link: Settings -> Integrations -> Calendars */}
+                  <div
+                    className={`px-3.5 py-2.5 border-t ${
+                      isLight ? 'border-[#e6eee7] bg-[#f8fbf8]' : 'border-[#212d23] bg-[#0f1510]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsSyncPopoverOpen(false);
+                        if (onOpenCalendarIntegrations) {
+                          onOpenCalendarIntegrations();
+                        } else {
+                          onNavigate('integrations', 'push');
+                        }
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#2ece72]/15 text-[#2ece72] hover:bg-[#2ece72]/25 text-xs font-extrabold transition-colors cursor-pointer"
+                    >
+                      <span>{syncStrings.manageInIntegrations}</span>
+                      <ArrowUpRight size={14} />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -2936,14 +3490,24 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
               ) : (
                 <div className="max-w-4xl mx-auto space-y-2.5">
                   {selectedDayEntries.map((entry) => {
+                    const isExternal = entry.entrySource === 'external';
+                    const isHoliday = entry.entrySource === 'holiday';
                     const style = CATEGORY_STYLES[entry.category];
-                    const Icon = style.icon;
+                    const Icon = isExternal ? Link2 : isHoliday ? Globe : style.icon;
                     const inactive = isEntryInactive(entry);
                     return (
                       <div
                         key={entry.id}
                         role="button"
                         tabIndex={0}
+                        style={
+                          isExternal
+                            ? {
+                                borderInlineStartWidth: '4px',
+                                borderInlineStartColor: entry.externalColor || '#6366f1',
+                              }
+                            : undefined
+                        }
                         onMouseEnter={(e) =>
                           handleEntryMouseEnter(entry, e.currentTarget)
                         }
@@ -2962,7 +3526,15 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                           }
                         }}
                         className={`w-full text-start px-4 py-3.5 rounded-xl border flex items-center justify-between gap-4 transition-all cursor-pointer ${
-                          isLight
+                          isHoliday
+                            ? isLight
+                              ? 'bg-amber-50/70 border-amber-300 hover:border-amber-400'
+                              : 'bg-amber-500/10 border-amber-400/35 hover:border-amber-400/60'
+                            : isExternal
+                            ? isLight
+                              ? 'bg-indigo-50/40 border-dashed border-indigo-300 hover:border-indigo-400'
+                              : 'bg-indigo-500/8 border-dashed border-indigo-400/35 hover:border-indigo-400/60'
+                            : isLight
                             ? 'bg-white border-[#dce6dd] hover:border-[#2ece72]'
                             : 'bg-[#111812] border-[#222f24] hover:border-[#2ece72]/60'
                         } ${
@@ -2974,10 +3546,24 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                         <div className="flex items-center gap-3.5 min-w-0">
                           <span
                             className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
-                              isLight ? style.chipLight : style.chipDark
+                              isHoliday
+                                ? isLight
+                                  ? 'bg-amber-100 border-amber-300 text-amber-800'
+                                  : 'bg-amber-500/20 border-amber-400/40 text-amber-200'
+                                : isExternal
+                                ? isLight
+                                  ? 'bg-indigo-100 border-indigo-300 text-indigo-800'
+                                  : 'bg-indigo-500/20 border-indigo-400/40 text-indigo-200'
+                                : isLight
+                                ? style.chipLight
+                                : style.chipDark
                             }`}
                           >
-                            <Icon size={18} />
+                            {isHoliday && entry.holidayFlag ? (
+                              <span className="text-lg leading-none">{entry.holidayFlag}</span>
+                            ) : (
+                              <Icon size={18} />
+                            )}
                           </span>
                           <div className="min-w-0">
                             <p className="text-sm font-bold truncate">
@@ -2988,8 +3574,11 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                                 isLight ? 'text-[#5b6e5d]' : 'text-[#899b8c]'
                               }`}
                             >
-                              {entry.propertyName} · {cs.types[entry.category]} ·{' '}
-                              {cs.phases[entry.phase]}
+                              {isHoliday
+                                ? `${entry.propertyName} · ${syncStrings.publicHolidayType}`
+                                : isExternal
+                                ? `${entry.propertyName} · ${syncStrings.externalCalendarType}${entry.location ? ` · ${entry.location}` : ''}`
+                                : `${entry.propertyName} · ${cs.types[entry.category]} · ${cs.phases[entry.phase]}`}
                             </p>
                             {entry.notes && (
                               <p

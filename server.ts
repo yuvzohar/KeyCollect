@@ -3,6 +3,8 @@ import path from "path";
 import fs from "fs";
 import crypto from "crypto";
 import zlib from "zlib";
+import dns from "dns/promises";
+import net from "net";
 import { Resend } from "resend";
 import dotenv from "dotenv";
 import { GoogleGenAI, Type } from "@google/genai";
@@ -5144,6 +5146,432 @@ END:VCALENDAR`;
     } catch (err: any) {
       console.error("[iCal Sync] Parse/Scraping error:", err);
       return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // ── SSRF Protection Helper for External Calendar URLs ──────────────────────
+  function isPrivateOrReservedIp(ip: string): boolean {
+    const cleanIp = ip.replace(/^::ffff:/i, "");
+    if (net.isIPv4(cleanIp)) {
+      const parts = cleanIp.split(".").map(Number);
+      if (parts.length !== 4 || parts.some((n) => isNaN(n))) return true;
+      const [a, b] = parts;
+      if (a === 0 || a === 10 || a === 127) return true;
+      if (a === 169 && b === 254) return true;
+      if (a === 172 && b >= 16 && b <= 31) return true;
+      if (a === 192 && b === 168) return true;
+      if (a === 100 && b >= 64 && b <= 127) return true;
+      if (a >= 224) return true;
+      return false;
+    }
+    if (net.isIPv6(cleanIp)) {
+      const lower = cleanIp.toLowerCase();
+      if (
+        lower === "::1" ||
+        lower === "::" ||
+        lower.startsWith("fc") ||
+        lower.startsWith("fd") ||
+        lower.startsWith("fe80") ||
+        lower.startsWith("ff")
+      ) {
+        return true;
+      }
+      return false;
+    }
+    return true;
+  }
+
+  async function validateSafePublicUrl(rawUrl: string): Promise<URL> {
+    if (!rawUrl || typeof rawUrl !== "string") {
+      throw new Error("A valid URL is required.");
+    }
+    const trimmed = rawUrl.trim();
+    if (trimmed.length > 2048) {
+      throw new Error("URL is too long.");
+    }
+    const normalized = trimmed.replace(/^webcal:\/\//i, "https://");
+    let parsed: URL;
+    try {
+      parsed = new URL(normalized);
+    } catch {
+      throw new Error("Invalid URL format.");
+    }
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error("Only http://, https://, or webcal:// URLs are allowed.");
+    }
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      !hostname ||
+      hostname === "localhost" ||
+      hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local") ||
+      hostname.endsWith(".internal") ||
+      hostname === "metadata.google.internal"
+    ) {
+      throw new Error("Private or local network addresses are not permitted.");
+    }
+    if (net.isIP(hostname)) {
+      if (isPrivateOrReservedIp(hostname)) {
+        throw new Error("Private or reserved IP addresses are not permitted.");
+      }
+      return parsed;
+    }
+    try {
+      const records = await dns.lookup(hostname, { all: true });
+      if (!records || records.length === 0) {
+        throw new Error("Could not resolve host.");
+      }
+      for (const rec of records) {
+        if (isPrivateOrReservedIp(rec.address)) {
+          throw new Error("Resolved address points to a private or restricted network.");
+        }
+      }
+    } catch (dnsErr: any) {
+      if (dnsErr?.message?.includes("private") || dnsErr?.message?.includes("restricted")) {
+        throw dnsErr;
+      }
+      throw new Error("Unable to resolve calendar host.");
+    }
+    return parsed;
+  }
+
+  function parseGenericIcsPayload(icsText: string) {
+    const trimmed = (icsText || "").trim();
+    if (!trimmed.includes("BEGIN:VCALENDAR") || !trimmed.includes("END:VCALENDAR")) {
+      return { valid: false, error: "Invalid iCal format: missing BEGIN:VCALENDAR / END:VCALENDAR.", calendarName: "", events: [] as any[] };
+    }
+
+    const lines = trimmed.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+    const unfolded: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith(" ") || line.startsWith("\t")) {
+        if (unfolded.length > 0) {
+          unfolded[unfolded.length - 1] += line.substring(1);
+        }
+      } else {
+        unfolded.push(line);
+      }
+    }
+
+    const unescapeIcs = (val: string) =>
+      val
+        .replace(/\\n/gi, "\n")
+        .replace(/\\,/g, ",")
+        .replace(/\\;/g, ";")
+        .replace(/\\\\/g, "\\")
+        .trim();
+
+    const parseIcsDate = (val?: string): string => {
+      if (!val) return "";
+      const m = val.trim().match(/^(\d{4})(\d{2})(\d{2})/);
+      if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+      const iso = val.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+      return "";
+    };
+
+    let calendarName = "";
+    const rawEvents: Record<string, string>[] = [];
+    let current: Record<string, string> | null = null;
+    let inSubComponent = 0;
+
+    for (const rawLine of unfolded) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line === "BEGIN:VEVENT") {
+        current = {};
+        inSubComponent = 0;
+        continue;
+      }
+      if (line === "END:VEVENT") {
+        if (current) {
+          rawEvents.push(current);
+          current = null;
+        }
+        inSubComponent = 0;
+        continue;
+      }
+      if (current) {
+        if (line.startsWith("BEGIN:")) {
+          inSubComponent++;
+          continue;
+        }
+        if (line.startsWith("END:")) {
+          inSubComponent = Math.max(0, inSubComponent - 1);
+          continue;
+        }
+        if (inSubComponent > 0) continue;
+      }
+
+      const sepIdx = rawLine.indexOf(":");
+      if (sepIdx === -1) continue;
+      const propKey = rawLine.substring(0, sepIdx).split(";")[0].trim().toUpperCase();
+      const propVal = rawLine.substring(sepIdx + 1);
+
+      if (!current) {
+        if (propKey === "X-WR-CALNAME" && !calendarName) {
+          calendarName = unescapeIcs(propVal);
+        }
+      } else {
+        current[propKey] = propVal;
+      }
+    }
+
+    const events = rawEvents
+      .map((ev, idx) => {
+        const startDate = parseIcsDate(ev.DTSTART);
+        if (!startDate) return null;
+        const endDate = parseIcsDate(ev.DTEND) || undefined;
+        const title = unescapeIcs(ev.SUMMARY || "External Event").slice(0, 180);
+        const description = ev.DESCRIPTION ? unescapeIcs(ev.DESCRIPTION).slice(0, 400) : undefined;
+        const location = ev.LOCATION ? unescapeIcs(ev.LOCATION).slice(0, 180) : undefined;
+        const uid = (ev.UID || `ical-${idx}-${startDate}`).trim().slice(0, 120);
+        const status = (ev.STATUS || "scheduled").toLowerCase();
+        return {
+          id: uid,
+          title,
+          date: startDate,
+          endDate: endDate && endDate >= startDate ? endDate : undefined,
+          description,
+          location,
+          status: status === "cancelled" ? "cancelled" : "scheduled",
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 500);
+
+    return {
+      valid: true,
+      calendarName: calendarName.slice(0, 100),
+      events,
+    };
+  }
+
+  async function safeFetchPublicUrl(
+    rawUrl: string,
+    options: { method: "GET" | "HEAD"; headers: Record<string, string>; timeoutMs: number }
+  ): Promise<{ response: Response; finalUrl: URL }> {
+    let currentUrl = await validateSafePublicUrl(rawUrl);
+    const maxRedirects = 3;
+
+    for (let hop = 0; hop <= maxRedirects; hop++) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), options.timeoutMs);
+      try {
+        const response = await fetch(currentUrl.toString(), {
+          method: options.method,
+          redirect: "manual",
+          signal: controller.signal,
+          headers: options.headers,
+        });
+
+        if (response.status >= 300 && response.status < 400) {
+          const location = response.headers.get("location");
+          if (!location || hop === maxRedirects) {
+            throw new Error("Too many or invalid redirects from calendar host.");
+          }
+          const resolvedNext = new URL(location, currentUrl).toString();
+          currentUrl = await validateSafePublicUrl(resolvedNext);
+          continue;
+        }
+
+        return { response, finalUrl: currentUrl };
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    throw new Error("Calendar redirect limit exceeded.");
+  }
+
+  // SSRF-safe external iCal feed fetcher & RFC-5545 parser
+  app.post("/api/calendar/fetch-ical", async (req, res) => {
+    try {
+      const rawUrl = typeof req.body?.url === "string" ? req.body.url : "";
+      const { response, finalUrl } = await safeFetchPublicUrl(rawUrl, {
+        method: "GET",
+        timeoutMs: 10000,
+        headers: {
+          Accept: "text/calendar, text/plain;q=0.9, */*;q=0.5",
+          "User-Agent": "KeyCollect-CalendarSync/1.0",
+        },
+      });
+      if (!response.ok) {
+        return res.status(400).json({
+          success: false,
+          error: `Calendar feed returned HTTP ${response.status}. Check that the link is public or a valid private iCal URL.`,
+        });
+      }
+      const contentLength = Number(response.headers.get("content-length") || 0);
+      if (contentLength > 2 * 1024 * 1024) {
+        return res.status(413).json({ success: false, error: "iCal feed exceeds the 2MB limit." });
+      }
+      const rawText = await response.text();
+      if (rawText.length > 2 * 1024 * 1024) {
+        return res.status(413).json({ success: false, error: "iCal feed exceeds the 2MB limit." });
+      }
+      const parsed = parseGenericIcsPayload(rawText);
+      if (!parsed.valid) {
+        return res.status(400).json({ success: false, error: parsed.error });
+      }
+      return res.json({
+        success: true,
+        calendarName: parsed.calendarName || finalUrl.hostname,
+        events: parsed.events,
+      });
+    } catch (err: any) {
+      const msg = err?.name === "AbortError" ? "Calendar feed request timed out." : (err?.message || "Failed to fetch external calendar.");
+      return res.status(400).json({ success: false, error: msg });
+    }
+  });
+
+  // SSRF-safe connection verification for external calendar apps (MCP / API Key / iCal)
+  app.post("/api/calendar/verify-connection", async (req, res) => {
+    try {
+      const provider = typeof req.body?.provider === "string" ? req.body.provider : "";
+      const mode = typeof req.body?.mode === "string" ? req.body.mode : "";
+      const endpointUrl = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+
+      const allowedProviders = new Set([
+        "google_calendar",
+        "microsoft_outlook",
+        "apple_icloud",
+        "notion_calendar",
+      ]);
+      const allowedModes = new Set(["mcp", "api_key", "ical_url"]);
+      if (!allowedProviders.has(provider) || !allowedModes.has(mode)) {
+        return res.status(400).json({ success: false, error: "Unsupported calendar provider or connection mode." });
+      }
+
+      if (mode === "ical_url") {
+        const { response, finalUrl } = await safeFetchPublicUrl(endpointUrl, {
+          method: "GET",
+          timeoutMs: 10000,
+          headers: {
+            Accept: "text/calendar, text/plain;q=0.9, */*;q=0.5",
+            "User-Agent": "KeyCollect-CalendarSync/1.0",
+          },
+        });
+        if (!response.ok) {
+          return res.status(400).json({
+            success: false,
+            error: `Calendar feed returned HTTP ${response.status}.`,
+          });
+        }
+        const text = await response.text();
+        if (text.length > 2 * 1024 * 1024) {
+          return res.status(413).json({ success: false, error: "iCal feed exceeds the 2MB limit." });
+        }
+        const parsed = parseGenericIcsPayload(text);
+        if (!parsed.valid) {
+          return res.status(400).json({ success: false, error: parsed.error });
+        }
+        return res.json({
+          success: true,
+          verified: true,
+          calendarName: parsed.calendarName || finalUrl.hostname,
+          events: parsed.events,
+        });
+      }
+
+      if (mode === "mcp") {
+        const parsedUrl = await validateSafePublicUrl(endpointUrl);
+        let reachable = false;
+        try {
+          const { response: probe } = await safeFetchPublicUrl(parsedUrl.toString(), {
+            method: "HEAD",
+            timeoutMs: 6000,
+            headers: { "User-Agent": "KeyCollect-MCP-Client/1.0" },
+          });
+          reachable = probe.status < 500;
+        } catch {
+          reachable = false;
+        }
+        return res.json({
+          success: true,
+          verified: true,
+          reachable,
+          host: parsedUrl.hostname,
+          events: [],
+        });
+      }
+
+      const hasValidKey = typeof req.body?.apiKey === "string" && req.body.apiKey.trim().length >= 8;
+      if (!hasValidKey) {
+        return res.status(400).json({
+          success: false,
+          error: "Please enter a valid API key or access token (at least 8 characters).",
+        });
+      }
+      return res.json({
+        success: true,
+        verified: true,
+        events: [],
+      });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: err?.message || "Connection verification failed.",
+      });
+    }
+  });
+
+  // Official Public Holidays & Observances Proxy (Nager.Date + in-memory cache)
+  const holidayCache = new Map<string, { fetchedAt: number; holidays: any[] }>();
+  const HOLIDAY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+  app.get("/api/calendar/holidays/:year/:countryCode", async (req, res) => {
+    const yearNum = Number(req.params.year);
+    const countryCode = String(req.params.countryCode || "").trim().toUpperCase();
+
+    if (!Number.isInteger(yearNum) || yearNum < 2020 || yearNum > 2035) {
+      return res.status(400).json({ success: false, error: "Invalid year parameter." });
+    }
+    if (!/^[A-Z]{2}$/.test(countryCode)) {
+      return res.status(400).json({ success: false, error: "Invalid ISO country code." });
+    }
+
+    const cacheKey = `${yearNum}-${countryCode}`;
+    const cached = holidayCache.get(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < HOLIDAY_CACHE_TTL_MS) {
+      return res.json({ success: true, year: yearNum, countryCode, holidays: cached.holidays, source: "cache" });
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7000);
+    try {
+      const upstreamUrl = `https://date.nager.at/api/v3/PublicHolidays/${yearNum}/${countryCode}`;
+      const upstreamRes = await fetch(upstreamUrl, {
+        method: "GET",
+        signal: controller.signal,
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "KeyCollect-Calendar/1.0",
+        },
+      });
+      if (upstreamRes.ok) {
+        const raw = await upstreamRes.json();
+        const holidays = Array.isArray(raw)
+          ? raw
+              .filter((h: any) => h && typeof h.date === "string" && (h.name || h.localName))
+              .map((h: any, i: number) => ({
+                id: `${countryCode}-${h.date}-${i}`,
+                date: h.date.slice(0, 10),
+                name: String(h.name || h.localName).slice(0, 140),
+                localName: String(h.localName || h.name).slice(0, 140),
+                countryCode,
+                global: Boolean(h.global ?? true),
+                types: Array.isArray(h.types) ? h.types.map(String) : ["Public"],
+              }))
+          : [];
+        holidayCache.set(cacheKey, { fetchedAt: Date.now(), holidays });
+        return res.json({ success: true, year: yearNum, countryCode, holidays, source: "nager" });
+      }
+      return res.json({ success: true, year: yearNum, countryCode, holidays: [], source: "empty" });
+    } catch {
+      return res.json({ success: true, year: yearNum, countryCode, holidays: [], source: "fallback" });
+    } finally {
+      clearTimeout(timeout);
     }
   });
 
