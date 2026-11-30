@@ -700,11 +700,13 @@ export const CalendarAppsAndHolidaysSection: React.FC<CalendarAppsAndHolidaysSec
                     type="button"
                     disabled={isAtCalendarLimit}
                     onClick={() => openProviderModal(provider)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                       isConnected
-                        ? 'bg-[#2ece72]/15 text-[#2ece72] border border-[#2ece72]/35 hover:bg-[#2ece72]/25'
+                        ? isLight
+                          ? 'bg-[#e2f5e9] text-[#0f5c31] border border-[#129c47]/45 hover:bg-[#d1eedc]'
+                          : 'bg-[#2ece72]/15 text-[#2ece72] border border-[#2ece72]/35 hover:bg-[#2ece72]/25'
                         : isLight
-                        ? 'bg-[#0f1811] text-white hover:bg-[#1e3121]'
+                        ? 'bg-[#eaf7ef] text-[#0f1811] border border-[#2ece72]/60 hover:bg-[#d7f0e0] hover:border-[#129c47]'
                         : 'bg-[#2ece72] text-[#0d140f] hover:brightness-105'
                     }`}
                   >
@@ -993,7 +995,7 @@ export const CalendarAppsAndHolidaysSection: React.FC<CalendarAppsAndHolidaysSec
               hasDraftHolidayChanges
                 ? 'bg-[#2ece72] text-[#0d140f] hover:brightness-105 shadow-md shadow-[#2ece72]/20'
                 : isLight
-                ? 'bg-[#0f1811] text-white hover:bg-[#1f3122]'
+                ? 'bg-[#eaf7ef] text-[#0f1811] border border-[#2ece72]/60 hover:bg-[#d7f0e0] hover:border-[#129c47]'
                 : 'bg-[#2ece72] text-[#0d140f] hover:brightness-105'
             }`}
           >
