@@ -2040,7 +2040,7 @@ function Dashboard({
   onSelectUpcomingItem,
   onRestoreProperties,
   onOpenQuickPick,
-  welcomeMessage
+  userFirstName = '',
 }: {
   onNavigate: (s: Screen, d: TransitionDirection) => void;
   properties: Property[];
@@ -2055,10 +2055,303 @@ function Dashboard({
   }) => void;
   onRestoreProperties?: () => void;
   onOpenQuickPick?: () => void;
-  welcomeMessage?: string;
+  userFirstName?: string;
 }) {
   const { t, language, theme } = useLanguage();
   const isLight = theme === 'light';
+  const [dashboardNow, setDashboardNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const now = new Date();
+      setDashboardNow((prev) =>
+        prev.getHours() === now.getHours() &&
+        prev.getDate() === now.getDate() &&
+        prev.getMonth() === now.getMonth() &&
+        prev.getFullYear() === now.getFullYear()
+          ? prev
+          : now
+      );
+    }, 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const greetingBanner = useMemo(() => {
+    const localeMap: Record<string, string> = {
+      en: 'en-US',
+      he: 'he-IL',
+      ru: 'ru-RU',
+      fr: 'fr-FR',
+      zh: 'zh-CN',
+      ar: 'ar-EG',
+    };
+    const locale = localeMap[language] || 'en-US';
+    const rawDate = dashboardNow.toLocaleDateString(locale, {
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    const formattedDate = rawDate ? rawDate.charAt(0).toUpperCase() + rawDate.slice(1) : '';
+
+    const hour = dashboardNow.getHours();
+    const period: 'morning' | 'afternoon' | 'evening' | 'night' =
+      hour >= 5 && hour < 12
+        ? 'morning'
+        : hour >= 12 && hour < 17
+        ? 'afternoon'
+        : hour >= 17 && hour < 21
+        ? 'evening'
+        : 'night';
+
+    const greetingsByLang: Record<string, Record<typeof period, string>> = {
+      en: {
+        morning: 'Good morning',
+        afternoon: 'Good afternoon',
+        evening: 'Good evening',
+        night: 'Good night',
+      },
+      he: {
+        morning: 'בוקר טוב',
+        afternoon: 'צהריים טובים',
+        evening: 'ערב טוב',
+        night: 'לילה טוב',
+      },
+      ru: {
+        morning: 'Доброе утро',
+        afternoon: 'Добрый день',
+        evening: 'Добрый вечер',
+        night: 'Доброй ночи',
+      },
+      fr: {
+        morning: 'Bonjour',
+        afternoon: 'Bon après-midi',
+        evening: 'Bonsoir',
+        night: 'Bonne nuit',
+      },
+      zh: {
+        morning: '早上好',
+        afternoon: '下午好',
+        evening: '晚上好',
+        night: '晚安',
+      },
+      ar: {
+        morning: 'صباح الخير',
+        afternoon: 'مساء الخير',
+        evening: 'مساء الخير',
+        night: 'ليلة سعيدة',
+      },
+    };
+
+    const subtitleByLang: Record<string, string> = {
+      en: 'MANAGEMENT SUITE • REAL ESTATE OVERVIEW',
+      he: 'חבילת ניהול • סקירת נדל״ן',
+      ru: 'ПАНЕЛЬ УПРАВЛЕНИЯ • ОБЗОР НЕДВИЖИМОСТИ',
+      fr: 'SUITE DE GESTION • APERÇU IMMOBILIER',
+      zh: '管理套件 • 房产概览',
+      ar: 'مجموعة الإدارة • نظرة عامة على العقارات',
+    };
+
+    const activeLeasesByLang: Record<string, string> = {
+      en: 'Active Leases',
+      he: 'חוזים פעילים',
+      ru: 'Активные договоры',
+      fr: 'Baux actifs',
+      zh: '有效租约',
+      ar: 'العقود النشطة',
+    };
+
+    const baseGreeting = (greetingsByLang[language] || greetingsByLang.en)[period];
+    const cleanFirstName = (userFirstName || '').trim();
+    const greetingLine = cleanFirstName
+      ? language === 'zh'
+        ? `${baseGreeting}，${cleanFirstName}`
+        : language === 'ar'
+        ? `${baseGreeting}، ${cleanFirstName}`
+        : `${baseGreeting}, ${cleanFirstName}`
+      : baseGreeting;
+
+    return {
+      formattedDate,
+      greetingLine,
+      subtitle: subtitleByLang[language] || subtitleByLang.en,
+      occupancyLabel: t.dashboard.occupancy || 'Occupancy',
+      activeLeasesLabel: (t.dashboard as any).activeLeases || activeLeasesByLang[language] || 'Active Leases',
+    };
+  }, [dashboardNow, language, userFirstName, t.dashboard]);
+
+  const portfolioOverview = useMemo(() => {
+    const parseLeaseDate = (raw?: string): Date | null => {
+      if (!raw || typeof raw !== 'string') return null;
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+        const [y, m, d] = trimmed.split('T')[0].split('-').map(Number);
+        if (y && m && d) return new Date(y, m - 1, d);
+      }
+      if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(trimmed)) {
+        const [d, m, y] = trimmed.split('/').map(Number);
+        if (y && m && d) return new Date(y, m - 1, d);
+      }
+      const parsed = new Date(trimmed);
+      return isNaN(parsed.getTime()) ? null : parsed;
+    };
+
+    const todayStart = new Date(
+      dashboardNow.getFullYear(),
+      dashboardNow.getMonth(),
+      dashboardNow.getDate()
+    ).getTime();
+    const todayEnd = todayStart + 24 * 60 * 60 * 1000 - 1;
+
+    const uniqueTenants = deduplicateTenants<Tenant>(tenants || []);
+    const propertyIds = new Set((properties || []).map((p) => p.id));
+    let activeLeases = 0;
+    const occupiedPropertyIds = new Set<string>();
+
+    uniqueTenants.forEach((tenant) => {
+      if (tenant.propertyId && propertyIds.size > 0 && !propertyIds.has(tenant.propertyId)) {
+        return;
+      }
+      const startD = parseLeaseDate(tenant.startDate);
+      const endD = parseLeaseDate(tenant.endDate);
+      const startMs = startD ? startD.getTime() : null;
+      const endMs = endD
+        ? new Date(endD.getFullYear(), endD.getMonth(), endD.getDate(), 23, 59, 59).getTime()
+        : null;
+
+      const isActiveNow =
+        (startMs === null || startMs <= todayEnd) &&
+        (endMs === null || endMs >= todayStart);
+
+      if (isActiveNow) {
+        activeLeases += 1;
+        if (tenant.propertyId) occupiedPropertyIds.add(tenant.propertyId);
+      }
+    });
+
+    const readyProperties = (properties || []).filter((p) => p.status === 'ready');
+    const occupancyBase = readyProperties.length > 0 ? readyProperties.length : (properties || []).length;
+    const occupancyPct =
+      occupancyBase > 0 ? Math.min(100, Math.round((occupiedPropertyIds.size / occupancyBase) * 100)) : 0;
+    const leaseTotal = Math.max(occupancyBase, activeLeases);
+
+    return {
+      occupancyPct,
+      activeLeases,
+      leaseTotal,
+    };
+  }, [properties, tenants, dashboardNow]);
+
+  const renderWelcomeOverviewCard = (compact = false) => (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onNavigate('manager', 'push')}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onNavigate('manager', 'push');
+        }
+      }}
+      className={`w-full ${
+        compact ? 'rounded-2xl p-4 sm:p-5' : 'rounded-3xl px-7 py-6'
+      } border text-start transition-all duration-200 active:scale-[0.995] cursor-pointer group ${
+        isLight
+          ? 'bg-gradient-to-r from-[#e8faef] via-[#f4fdf8] to-white border-[#ccead7] hover:border-[#129c47]/65 shadow-sm hover:shadow-md'
+          : 'bg-gradient-to-r from-[#112518] via-[#131e16] to-[#161d17] border-[#243d2c] hover:border-[#2ecc71]/60 shadow-lg'
+      }`}
+    >
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
+        {/* Left: Date label, time-of-day greeting + first name + emoji, overview subtitle */}
+        <div className="min-w-0 space-y-2.5">
+          <div
+            className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-bold tracking-tight ${
+              isLight
+                ? 'bg-[#dcf6e6] border-[#b3e6c7] text-[#116b36]'
+                : 'bg-[#2ecc71]/12 border-[#2ecc71]/25 text-[#75eb9f]'
+            }`}
+          >
+            <Calendar size={13} className="shrink-0" />
+            <span>{greetingBanner.formattedDate}</span>
+          </div>
+
+          <h3
+            className={`${
+              compact ? 'text-2xl sm:text-[28px]' : 'text-3xl xl:text-[34px]'
+            } font-black tracking-tight leading-tight break-words ${
+              isLight ? 'text-[#0f1811]' : 'text-white'
+            }`}
+          >
+            <span>{greetingBanner.greetingLine}</span>
+            <span className="inline-block ms-2" aria-hidden="true">👋</span>
+          </h3>
+
+          <p
+            className={`text-[11px] sm:text-xs font-bold uppercase tracking-[0.12em] ${
+              isLight ? 'text-[#546958]' : 'text-[#8da090]'
+            }`}
+          >
+            {greetingBanner.subtitle}
+          </p>
+        </div>
+
+        {/* Right: Occupancy Rate & Active Leases */}
+        <div className={`grid grid-cols-2 md:flex items-center gap-3 shrink-0`}>
+          <div
+            className={`rounded-2xl border ${
+              compact ? 'px-4 py-3' : 'px-5 py-3.5 min-w-[126px]'
+            } text-center transition-colors ${
+              isLight
+                ? 'bg-white/95 border-[#dce7df] group-hover:border-[#b7dec6]'
+                : 'bg-[#0e1610]/85 border-[#243628] group-hover:border-[#2ecc71]/40'
+            }`}
+          >
+            <p
+              className={`text-xs font-semibold whitespace-nowrap ${
+                isLight ? 'text-[#5b6f5f]' : 'text-[#8ea192]'
+              }`}
+            >
+              {greetingBanner.occupancyLabel}
+            </p>
+            <p
+              className={`text-xl sm:text-2xl font-black tabular-nums mt-0.5 leading-tight ${
+                isLight ? 'text-[#0f1811]' : 'text-white'
+              }`}
+            >
+              {portfolioOverview.occupancyPct}%
+            </p>
+          </div>
+
+          <div
+            className={`rounded-2xl border ${
+              compact ? 'px-4 py-3' : 'px-5 py-3.5 min-w-[136px]'
+            } text-center transition-colors ${
+              isLight
+                ? 'bg-white/95 border-[#dce7df] group-hover:border-[#b7dec6]'
+                : 'bg-[#0e1610]/85 border-[#243628] group-hover:border-[#2ecc71]/40'
+            }`}
+          >
+            <p
+              className={`text-xs font-semibold whitespace-nowrap ${
+                isLight ? 'text-[#5b6f5f]' : 'text-[#8ea192]'
+              }`}
+            >
+              {greetingBanner.activeLeasesLabel}
+            </p>
+            <p
+              dir="ltr"
+              className={`text-xl sm:text-2xl font-black tabular-nums mt-0.5 leading-tight ${
+                isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'
+              }`}
+            >
+              {portfolioOverview.activeLeases} / {portfolioOverview.leaseTotal}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
   const activeAlertsCount = (window as any).__activeAlertsCount || 0;
   const propertiesCount = properties.length;
   const realPropertiesCount = useMemo(
@@ -2363,11 +2656,6 @@ function Dashboard({
         <main className="pt-20 px-5 max-w-5xl mx-auto space-y-6">
           <section className="flex items-end justify-between gap-3 text-start">
             <div className="min-w-0">
-              {welcomeMessage && (
-                <p className={`text-xs font-bold mb-1 truncate ${isLight ? 'text-[#465748]' : 'text-[#9ab09d]'}`}>
-                  {welcomeMessage}
-                </p>
-              )}
               <p className={`text-xs font-bold uppercase tracking-wider mb-0.5 ${isLight ? 'text-[#129c47]' : 'text-[#2ecc71]'}`}>{t.dashboard.subtitle}</p>
               <h2 className={`text-2xl font-extrabold ${isLight ? 'text-[#0f1811]' : 'text-[#eef3ee]'}`}>{t.dashboard.title}</h2>
             </div>
@@ -2387,6 +2675,9 @@ function Dashboard({
               </button>
             )}
           </section>
+
+          {/* Full-width Time-of-day Greeting & Portfolio Overview Card */}
+          <section>{renderWelcomeOverviewCard(true)}</section>
 
           {trialStatus.isActive && (
             <button
@@ -2684,6 +2975,9 @@ function Dashboard({
           </div>
 
           <div className="max-w-6xl mx-auto space-y-8">
+            {/* Full-width Time-of-day Greeting & Portfolio Overview Card */}
+            {renderWelcomeOverviewCard(false)}
+
             {/* Task 2.2: Single next-action onboarding card when user hasn't added a real property yet */}
             {realPropertiesCount === 0 && renderFirstPropertyCard(propertiesCount > 0)}
 

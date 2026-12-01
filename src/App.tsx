@@ -1136,14 +1136,37 @@ function AppWrapper() {
             trialStartDate: guestTrialStart || undefined,
           });
         } else {
-          setUserProfile(prev => ({
-            ...prev,
-            name: user.displayName || user.email.split('@')[0] || 'Registered User',
-            email: user.email,
-            image: getDefaultAvatarIcon(user.displayName || user.email, user.photoURL),
-            hasEverBeenPro: storedHadPro || prev.hasEverBeenPro,
-            trialStartDate: storedHadPro ? undefined : (storedTrialStart || prev.trialStartDate),
-          }));
+          const providerDisplayName = (user.providerData || [])
+            .map((p) => (p?.displayName || '').trim())
+            .find((n) => n && !n.includes('@') && n.toLowerCase() !== 'registered user' && n.toLowerCase() !== 'guest explorer');
+          const cachedName = (safeLocalStorageGetItem(`kc_user_display_name_${user.uid}`) || '').trim();
+          setUserProfile(prev => {
+            const prevValidName =
+              prev.name &&
+              !prev.name.includes('@') &&
+              prev.name.toLowerCase() !== 'registered user' &&
+              prev.name.toLowerCase() !== 'guest explorer'
+                ? prev.name.trim()
+                : '';
+            const resolvedName =
+              (user.displayName && !user.displayName.includes('@') ? user.displayName.trim() : '') ||
+              providerDisplayName ||
+              prevValidName ||
+              cachedName ||
+              user.email?.split('@')[0] ||
+              'Registered User';
+            if (resolvedName && resolvedName !== 'Registered User' && !resolvedName.includes('@')) {
+              safeLocalStorageSetItem(`kc_user_display_name_${user.uid}`, resolvedName);
+            }
+            return {
+              ...prev,
+              name: resolvedName,
+              email: user.email,
+              image: getDefaultAvatarIcon(resolvedName || user.email, user.photoURL),
+              hasEverBeenPro: storedHadPro || prev.hasEverBeenPro,
+              trialStartDate: storedHadPro ? undefined : (storedTrialStart || prev.trialStartDate),
+            };
+          });
         }
       } else {
         setIsAuthenticated(false);
@@ -1620,12 +1643,36 @@ function AppWrapper() {
             }
 
 
+          const isUsableRealName = (val?: string | null) => {
+            const tVal = (val || '').trim();
+            if (!tVal || tVal.includes('@')) return false;
+            const l = tVal.toLowerCase();
+            return l !== 'guest explorer' && l !== 'registered user' && l !== 'guest' && l !== 'user' && l !== 'keycollect';
+          };
+          const providerName = (auth.currentUser?.providerData || [])
+            .map((p) => p?.displayName)
+            .find((n) => isUsableRealName(n));
+          const resolvedMergedName = isGuestUser
+            ? (cloudProfile.name || 'Guest Explorer')
+            : (
+                [cloudProfile.fullName, cloudProfile.name, auth.currentUser?.displayName, providerName]
+                  .find((n) => isUsableRealName(n)) ||
+                cloudProfile.name ||
+                auth.currentUser?.displayName ||
+                auth.currentUser?.email?.split('@')[0] ||
+                'Registered User'
+              ).trim();
+          if (!isGuestUser && isUsableRealName(resolvedMergedName)) {
+            safeLocalStorageSetItem(`kc_user_display_name_${userId}`, resolvedMergedName);
+          }
+
           const mergedProfile = {
-            name: isGuestUser ? (cloudProfile.name || 'Guest Explorer') : (cloudProfile.name || auth.currentUser?.displayName || auth.currentUser?.email?.split('@')[0] || 'Registered User'),
+            name: resolvedMergedName,
+            ...(cloudProfile.fullName ? { fullName: cloudProfile.fullName } : {}),
             email: targetEmail,
             phone: cloudProfile.phone || '',
             company: cloudProfile.company || '',
-            image: isGuestUser ? getDefaultAvatarIcon('Guest Explorer', cloudProfile.image) : getDefaultAvatarIcon(cloudProfile.name || auth.currentUser?.displayName, cloudProfile.image || auth.currentUser?.photoURL),
+            image: isGuestUser ? getDefaultAvatarIcon('Guest Explorer', cloudProfile.image) : getDefaultAvatarIcon(resolvedMergedName, cloudProfile.image || auth.currentUser?.photoURL),
             subscriptionTier: currentTier,
             subscriptionRenewalDate: renewalDate,
             subscriptionCancelled: cancelled,
@@ -3660,55 +3707,63 @@ function AppContent({
     userProfile?.isGuest ||
     userProfile?.email === 'guest@propertygenius.ai' ||
     auth?.currentUser?.email === 'guest@propertygenius.ai' ||
-    (auth?.currentUser && !auth.currentUser.email)
+    (auth?.currentUser &&
+      !auth.currentUser.email &&
+      !userProfile?.email &&
+      !(auth.currentUser.providerData || []).some((p) => Boolean(p?.email)))
   );
   const [selectedBlogArticle, setSelectedBlogArticle] = useState<BlogArticle | null>(null);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true);
   const [isGlobalCurrencyOpen, setIsGlobalCurrencyOpen] = useState(false);
   const [isQuickPickOpen, setIsQuickPickOpen] = useState(false);
+  const authUid = auth?.currentUser?.uid || '';
+  const authDisplayName = auth?.currentUser?.displayName || '';
+  const authProviderDisplayName =
+    (auth?.currentUser?.providerData || [])
+      .map((p) => (p?.displayName || '').trim())
+      .find(Boolean) || '';
 
-  const isNewAccountSession = useMemo(() => {
-    try {
-      if (sessionStorage.getItem('kc_session_new_account') === 'true') return true;
-    } catch {}
-    if (isGuestUser) return false;
-    const creationTime = auth?.currentUser?.metadata?.creationTime;
-    const lastSignInTime = auth?.currentUser?.metadata?.lastSignInTime;
-    if (creationTime && lastSignInTime) {
-      const createdMs = Date.parse(creationTime);
-      const lastMs = Date.parse(lastSignInTime);
-      if (!isNaN(createdMs) && !isNaN(lastMs) && Math.abs(lastMs - createdMs) <= 90 * 1000 && Date.now() - createdMs <= 30 * 60 * 1000) {
-        return true;
-      }
-    }
-    return false;
-  }, [isAuthenticated, isGuestUser, userProfile?.email, nav.currentScreen]);
+  const resolvedUserFirstName = useMemo(() => {
+    if (isGuestUser) return '';
+    const isGeneric = (val?: string | null) => {
+      const trimmed = (val || '').trim();
+      if (!trimmed || trimmed.includes('@')) return true;
+      const lower = trimmed.toLowerCase();
+      return (
+        lower === 'guest explorer' ||
+        lower === 'registered user' ||
+        lower === 'guest' ||
+        lower === 'user' ||
+        lower === 'keycollect'
+      );
+    };
 
-  const sidebarWelcomeText = useMemo(() => {
-    const rawCandidate = isGuestUser
-      ? ''
-      : (userProfile?.fullName || userProfile?.name || auth?.currentUser?.displayName || '').trim();
-    const lower = rawCandidate.toLowerCase();
-    const isGenericName =
-      !rawCandidate ||
-      lower === 'guest explorer' ||
-      lower === 'registered user' ||
-      lower === 'guest' ||
-      lower === 'user' ||
-      rawCandidate.includes('@');
-    const firstName = isGenericName ? '' : rawCandidate.split(/\s+/)[0].trim();
-
-    if (isNewAccountSession) {
-      if (firstName) {
-        return (t.dashboard.welcomeToKeyCollectName || 'Welcome to KeyCollect, {name}').replace('{name}', firstName);
-      }
-      return t.dashboard.welcomeToKeyCollect || 'Welcome to KeyCollect';
+    const cachedName = authUid
+      ? (safeLocalStorageGetItem(`kc_user_display_name_${authUid}`) || '').trim()
+      : '';
+    const candidates = [
+      userProfile?.fullName,
+      userProfile?.name,
+      authDisplayName,
+      authProviderDisplayName,
+      cachedName,
+    ];
+    const bestName = (candidates.find((c) => !isGeneric(c)) || '').trim();
+    if (!bestName) return '';
+    if (authUid && bestName !== cachedName) {
+      safeLocalStorageSetItem(`kc_user_display_name_${authUid}`, bestName);
     }
-    if (firstName) {
-      return (t.dashboard.welcomeBackName || 'Welcome back, {name}').replace('{name}', firstName);
-    }
-    return t.dashboard.welcomeBack || 'Welcome back';
-  }, [isGuestUser, isNewAccountSession, userProfile?.fullName, userProfile?.name, t.dashboard]);
+    return bestName.split(/\s+/)[0].trim();
+  }, [
+    isGuestUser,
+    isAuthenticated,
+    authUid,
+    authDisplayName,
+    authProviderDisplayName,
+    userProfile?.fullName,
+    userProfile?.name,
+    userProfile?.email,
+  ]);
 
   const handleQuickPickAction = useCallback(
     (action: QuickPickActionType, prop: Property) => {
@@ -5345,31 +5400,12 @@ function AppContent({
                     <span className="text-[9px] font-extrabold text-[#54cca3] tracking-[0.12em] uppercase block mt-1.5 leading-none whitespace-nowrap">{t.dashboard.drawerTagline}</span>
                   </div>
                 ) : (
-                  <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center" title={sidebarWelcomeText}>
+                  <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center" title="KeyCollect">
                     <AppLogo size={38} />
                   </div>
                 )}
               </div>
             </div>
-
-            {/* Welcoming Message above Dashboard item (Expanded drawer) */}
-            {isSidebarExpanded && (
-              <div
-                className={`px-3.5 py-2.5 rounded-xl border text-start transition-colors ${
-                  isLight
-                    ? 'bg-[#f1f7f2] border-[#d6e4d8]'
-                    : 'bg-[#141d16] border-[#1f2c22]'
-                }`}
-              >
-                <p
-                  className={`text-sm font-extrabold leading-snug break-words ${
-                    isLight ? 'text-[#0f1811]' : 'text-[#eef5ef]'
-                  }`}
-                >
-                  {sidebarWelcomeText}
-                </p>
-              </div>
-            )}
 
             {/* Sidebar Navigation */}
             <nav className={`flex flex-col gap-1.5 ${isSidebarExpanded ? 'pt-1' : 'pt-2'}`}>
@@ -5559,7 +5595,7 @@ function AppContent({
               }}
               onRestoreProperties={onRestoreProperties}
               onOpenQuickPick={() => setIsQuickPickOpen(true)}
-              welcomeMessage={sidebarWelcomeText}
+              userFirstName={resolvedUserFirstName}
             />
           )}
           {nav.currentScreen === 'manager' && (
