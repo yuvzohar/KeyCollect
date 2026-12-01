@@ -29,6 +29,7 @@ export interface AuthScreenProps {
   onNavigate: (s: Screen, d: TransitionDirection) => void;
   onAuthenticated: () => void;
   isSignUpWizardActive?: boolean;
+  onboardingHandoffToken?: string | null;
   onStartSignUpWizard?: () => void;
   onExitSignUpWizard?: () => void;
   onBeginOnboardingAuth?: () => void;
@@ -43,6 +44,7 @@ export function AuthScreen({
   onNavigate,
   onAuthenticated,
   isSignUpWizardActive = false,
+  onboardingHandoffToken = null,
   onStartSignUpWizard,
   onExitSignUpWizard,
   onBeginOnboardingAuth,
@@ -457,6 +459,7 @@ export function AuthScreen({
         userProfile={userProfile}
         setUserProfile={setUserProfile}
         setIntegrationsTrigger={setIntegrationsTrigger}
+        onboardingHandoffToken={onboardingHandoffToken}
       />
     );
   }

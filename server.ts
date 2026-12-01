@@ -217,8 +217,10 @@ async function startServer() {
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
   // Custom body parser configuration to capture rawBody for Stripe Webhook Signature validation
+  // strict: false allows valid JSON primitive string bodies (e.g. set-property-address)
   app.use(express.json({ 
     limit: '50mb',
+    strict: false,
     verify: (req: any, res, buf) => {
       req.rawBody = buf;
     }
@@ -6827,6 +6829,617 @@ Which area would you like to explore further? Let me know if you need specific m
         catalysts
       });
     }
+  });
+
+  // ============================================================================
+  // CREATE ACCOUNT ONBOARDING HANDOFF APIs (keycollect.co landing page bridge)
+  // 1. GET  /api/create-account/open-first-property   (+ /create-account/open-first-property)
+  // 2. POST /api/create-account/set-property-address  (+ /create-account/set-property-address)
+  // 3. POST /api/create-account/set-property-profile-photo (+ /create-account/set-property-profile-photo)
+  // ============================================================================
+  const ONBOARDING_COOKIE_NAME = "kc_onboarding_handoff";
+  const ONBOARDING_DRAFT_TTL_MS = 15 * 60 * 1000; // 15 minutes
+  const MAX_ONBOARDING_DRAFTS = 500;
+  const MAX_ONBOARDING_ADDRESS_LEN = 300;
+  const MAX_ONBOARDING_PHOTO_BASE64_LEN = 10 * 1024 * 1024; // 10MB base64 (~7.5MB binary)
+  const ALLOWED_ONBOARDING_IMAGE_MIMES = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "image/avif",
+  ]);
+  const ALLOWED_LANDING_ORIGINS = new Set([
+    "https://keycollect.co",
+    "https://www.keycollect.co",
+    "https://app.keycollect.co",
+    "https://keycollect.app",
+    "https://www.keycollect.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+  ]);
+  const ONBOARDING_FINGERPRINT_SECRET = crypto.randomBytes(32);
+
+  interface OnboardingPrefillDraft {
+    token: string;
+    address?: string;
+    thumbnailBase64?: string;
+    openFirstProperty?: boolean;
+    updatedAt: number;
+    expiresAt: number;
+  }
+
+  const onboardingDraftsByToken = new Map<string, OnboardingPrefillDraft>();
+  const onboardingTokenByFingerprint = new Map<string, { token: string; expiresAt: number }>();
+  const onboardingSseStreams = new Map<string, Set<express.Response>>();
+
+  const pruneExpiredOnboardingDrafts = () => {
+    const now = Date.now();
+    for (const [k, v] of onboardingDraftsByToken.entries()) {
+      if (v.expiresAt <= now) {
+        onboardingDraftsByToken.delete(k);
+      }
+    }
+    for (const [fp, entry] of onboardingTokenByFingerprint.entries()) {
+      if (entry.expiresAt <= now || !onboardingDraftsByToken.has(entry.token)) {
+        onboardingTokenByFingerprint.delete(fp);
+      }
+    }
+    if (onboardingDraftsByToken.size > MAX_ONBOARDING_DRAFTS) {
+      const sorted = Array.from(onboardingDraftsByToken.values()).sort((a, b) => a.updatedAt - b.updatedAt);
+      const excess = onboardingDraftsByToken.size - MAX_ONBOARDING_DRAFTS;
+      for (let i = 0; i < excess; i++) {
+        onboardingDraftsByToken.delete(sorted[i].token);
+      }
+    }
+  };
+
+  const parseCookiesHeader = (cookieHeader?: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    if (!cookieHeader || typeof cookieHeader !== "string") return out;
+    for (const part of cookieHeader.split(";")) {
+      const idx = part.indexOf("=");
+      if (idx <= 0) continue;
+      const key = part.slice(0, idx).trim();
+      const val = part.slice(idx + 1).trim();
+      if (key) {
+        try {
+          out[key] = decodeURIComponent(val);
+        } catch {
+          out[key] = val;
+        }
+      }
+    }
+    return out;
+  };
+
+  const isValidHandoffToken = (val: unknown): val is string =>
+    typeof val === "string" && /^[a-f0-9]{16,64}$/i.test(val.trim());
+
+  const getOnboardingClientFingerprint = (req: express.Request): string => {
+    const xff = (req.headers["x-forwarded-for"] as string) || "";
+    const ip = xff.split(",")[0]?.trim() || req.socket?.remoteAddress || "unknown";
+    const ua = (req.headers["user-agent"] as string) || "";
+    return crypto
+      .createHmac("sha256", ONBOARDING_FINGERPRINT_SECRET)
+      .update(`${ip}|${ua}`)
+      .digest("hex");
+  };
+
+  const isSecureOnboardingRequest = (req: express.Request): boolean => {
+    const forwardedProto = ((req.headers["x-forwarded-proto"] as string) || "").toLowerCase();
+    return Boolean(req.secure || forwardedProto.includes("https"));
+  };
+
+  const setOnboardingHandoffCookie = (req: express.Request, res: express.Response, token: string) => {
+    const isHttps = isSecureOnboardingRequest(req);
+    const attrs = [
+      `${ONBOARDING_COOKIE_NAME}=${encodeURIComponent(token)}`,
+      "Path=/",
+      `Max-Age=${Math.floor(ONBOARDING_DRAFT_TTL_MS / 1000)}`,
+      "HttpOnly",
+    ];
+    if (isHttps) {
+      attrs.push("Secure", "SameSite=None", "Partitioned");
+    } else {
+      attrs.push("SameSite=Lax");
+    }
+    res.setHeader("Set-Cookie", attrs.join("; "));
+  };
+
+  const resolveOnboardingDraft = (
+    req: express.Request,
+    createIfMissing: boolean
+  ): OnboardingPrefillDraft | null => {
+    pruneExpiredOnboardingDrafts();
+    const cookies = parseCookiesHeader(req.headers.cookie);
+    const fp = getOnboardingClientFingerprint(req);
+
+    const bodyToken =
+      req.body && typeof req.body === "object" && !Array.isArray(req.body)
+        ? (req.body as any).sessionId || (req.body as any).token
+        : undefined;
+
+    const candidateTokens = [
+      req.query?.token,
+      req.query?.handoff,
+      req.query?.sessionId,
+      req.headers["x-onboarding-token"],
+      bodyToken,
+      cookies[ONBOARDING_COOKIE_NAME],
+      onboardingTokenByFingerprint.get(fp)?.token,
+    ];
+
+    for (const rawCandidate of candidateTokens) {
+      if (isValidHandoffToken(rawCandidate)) {
+        const cleanToken = rawCandidate.trim().toLowerCase();
+        const existing = onboardingDraftsByToken.get(cleanToken);
+        if (existing) {
+          existing.updatedAt = Date.now();
+          existing.expiresAt = Date.now() + ONBOARDING_DRAFT_TTL_MS;
+          onboardingTokenByFingerprint.set(fp, { token: existing.token, expiresAt: existing.expiresAt });
+          return existing;
+        }
+      }
+    }
+
+    if (!createIfMissing) return null;
+
+    const token = crypto.randomBytes(24).toString("hex");
+    const now = Date.now();
+    const draft: OnboardingPrefillDraft = {
+      token,
+      updatedAt: now,
+      expiresAt: now + ONBOARDING_DRAFT_TTL_MS,
+    };
+    onboardingDraftsByToken.set(token, draft);
+    onboardingTokenByFingerprint.set(fp, { token, expiresAt: draft.expiresAt });
+    return draft;
+  };
+
+  const broadcastOnboardingEvent = (
+    token: string,
+    fp: string,
+    payload: Record<string, unknown>
+  ) => {
+    const serialized = `data: ${JSON.stringify(payload)}\n\n`;
+    const buckets = [token, `fp:${fp}`];
+    const sent = new Set<express.Response>();
+    for (const key of buckets) {
+      const clients = onboardingSseStreams.get(key);
+      if (!clients) continue;
+      for (const clientRes of clients) {
+        if (sent.has(clientRes)) continue;
+        sent.add(clientRes);
+        try {
+          clientRes.write(serialized);
+        } catch {
+          clients.delete(clientRes);
+        }
+      }
+    }
+  };
+
+  const applyOnboardingCors = (
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    const origin = (req.headers.origin as string) || "";
+    if (origin) {
+      let allowed = ALLOWED_LANDING_ORIGINS.has(origin);
+      if (!allowed) {
+        try {
+          const parsedOrigin = new URL(origin);
+          const reqHost = ((req.headers["x-forwarded-host"] as string) || req.headers.host || "").toLowerCase();
+          if (reqHost && parsedOrigin.host.toLowerCase() === reqHost) {
+            allowed = true;
+          }
+        } catch {
+          allowed = false;
+        }
+      }
+      if (allowed) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+        res.setHeader("Vary", "Origin");
+        res.setHeader("Access-Control-Allow-Credentials", "true");
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+        res.setHeader(
+          "Access-Control-Allow-Headers",
+          "Content-Type, Accept, X-Onboarding-Token, X-Requested-With"
+        );
+      }
+    }
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    if (req.method === "OPTIONS") {
+      return res.status(204).end();
+    }
+    return next();
+  };
+
+  const validateAndNormalizeOnboardingPhoto = (
+    input: unknown
+  ):
+    | { ok: true; dataUrl: string; mimeType: string; approxBytes: number }
+    | { ok: false; error: string } => {
+    if (typeof input !== "string") {
+      return { ok: false, error: "thumbnailBase64 must be a string." };
+    }
+    const trimmed = input.trim();
+    if (!trimmed) {
+      return { ok: false, error: "thumbnailBase64 is required." };
+    }
+    if (trimmed.length > MAX_ONBOARDING_PHOTO_BASE64_LEN) {
+      return { ok: false, error: "thumbnailBase64 exceeds the 10MB maximum limit." };
+    }
+
+    let base64Body = trimmed;
+    if (trimmed.startsWith("data:")) {
+      const match = trimmed.match(/^data:([a-zA-Z0-9.+\-\/]+);base64,([A-Za-z0-9+/=\s]+)$/);
+      if (!match) {
+        return { ok: false, error: "Invalid base64 image data URI format." };
+      }
+      const declaredMime = match[1].toLowerCase();
+      if (!ALLOWED_ONBOARDING_IMAGE_MIMES.has(declaredMime)) {
+        return {
+          ok: false,
+          error: "Unsupported image MIME type. Allowed: image/jpeg, image/png, image/webp, image/gif, image/avif.",
+        };
+      }
+      base64Body = match[2].replace(/\s+/g, "");
+    } else {
+      base64Body = trimmed.replace(/\s+/g, "");
+    }
+
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64Body) || base64Body.length % 4 === 1) {
+      return { ok: false, error: "Invalid base64 string." };
+    }
+
+    const headerBuf = Buffer.from(base64Body.slice(0, 32), "base64");
+    if (headerBuf.length < 4) {
+      return { ok: false, error: "Image payload is too small or invalid." };
+    }
+
+    let detectedMime: string | null = null;
+    if (headerBuf[0] === 0xff && headerBuf[1] === 0xd8 && headerBuf[2] === 0xff) {
+      detectedMime = "image/jpeg";
+    } else if (
+      headerBuf[0] === 0x89 &&
+      headerBuf[1] === 0x50 &&
+      headerBuf[2] === 0x4e &&
+      headerBuf[3] === 0x47
+    ) {
+      detectedMime = "image/png";
+    } else if (
+      headerBuf.length >= 12 &&
+      headerBuf.subarray(0, 4).toString("ascii") === "RIFF" &&
+      headerBuf.subarray(8, 12).toString("ascii") === "WEBP"
+    ) {
+      detectedMime = "image/webp";
+    } else if (headerBuf.subarray(0, 4).toString("ascii") === "GIF8") {
+      detectedMime = "image/gif";
+    } else if (
+      headerBuf.length >= 12 &&
+      headerBuf.subarray(4, 8).toString("ascii") === "ftyp" &&
+      /^(avif|avis)/.test(headerBuf.subarray(8, 12).toString("ascii"))
+    ) {
+      detectedMime = "image/avif";
+    }
+
+    if (!detectedMime) {
+      return {
+        ok: false,
+        error: "Payload must be a valid raster image (JPEG, PNG, WebP, GIF, or AVIF).",
+      };
+    }
+
+    return {
+      ok: true,
+      dataUrl: `data:${detectedMime};base64,${base64Body}`,
+      mimeType: detectedMime,
+      approxBytes: Math.floor((base64Body.length * 3) / 4),
+    };
+  };
+
+  const extractAddressPayload = (req: express.Request): string | null => {
+    const body = req.body;
+    if (typeof body === "string") {
+      return body;
+    }
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      const candidate =
+        (body as any).address ??
+        (body as any).location ??
+        (body as any).propertyAddress ??
+        (body as any).data ??
+        (body as any).value;
+      if (typeof candidate === "string") return candidate;
+
+      // Support raw string sent with default form-urlencoded header (e.g. curl -d "123 Main St")
+      const keys = Object.keys(body);
+      if (
+        keys.length === 1 &&
+        (body as Record<string, unknown>)[keys[0]] === "" &&
+        keys[0] !== "token" &&
+        keys[0] !== "sessionId"
+      ) {
+        return keys[0];
+      }
+    }
+    return null;
+  };
+
+  const buildOnboardingRedirectPath = (token: string) =>
+    `/?onboarding=first-property&step=1&handoff=${encodeURIComponent(token)}`;
+
+  const buildSafeAbsoluteRedirectUrl = (req: express.Request, redirectPath: string): string => {
+    const rawHost = ((req.headers["x-forwarded-host"] as string) || req.headers.host || "")
+      .split(",")[0]
+      .trim();
+    if (!rawHost || !/^[a-z0-9.\-:]+$/i.test(rawHost)) {
+      return redirectPath;
+    }
+    const proto = isSecureOnboardingRequest(req) ? "https" : "http";
+    return `${proto}://${rawHost}${redirectPath}`;
+  };
+
+  const handleOpenFirstProperty = (req: express.Request, res: express.Response) => {
+    const draft = resolveOnboardingDraft(req, true)!;
+    draft.openFirstProperty = true;
+    draft.updatedAt = Date.now();
+    draft.expiresAt = Date.now() + ONBOARDING_DRAFT_TTL_MS;
+
+    const fp = getOnboardingClientFingerprint(req);
+    setOnboardingHandoffCookie(req, res, draft.token);
+    broadcastOnboardingEvent(draft.token, fp, {
+      type: "open-first-property",
+      mainStep: 1,
+      step: "stepProperty",
+      address: draft.address || null,
+      thumbnailBase64: draft.thumbnailBase64 || null,
+    });
+
+    const redirectPath = buildOnboardingRedirectPath(draft.token);
+    const acceptHeader = ((req.headers.accept as string) || "").toLowerCase();
+    const wantsJson =
+      req.query?.format === "json" ||
+      (acceptHeader.includes("application/json") && !acceptHeader.includes("text/html"));
+
+    if (wantsJson) {
+      return res.status(200).json({
+        success: true,
+        mainStep: 1,
+        step: "stepProperty",
+        sessionId: draft.token,
+        redirectUrl: buildSafeAbsoluteRedirectUrl(req, redirectPath),
+        draft: {
+          hasAddress: Boolean(draft.address),
+          hasPhoto: Boolean(draft.thumbnailBase64),
+        },
+      });
+    }
+
+    return res.redirect(302, redirectPath);
+  };
+
+  const handleSetPropertyAddress = (req: express.Request, res: express.Response) => {
+    const rawAddress = extractAddressPayload(req);
+    if (typeof rawAddress !== "string") {
+      return res.status(400).json({
+        success: false,
+        error: "Expected a string address payload (plain text, JSON string, or { address: string }).",
+      });
+    }
+
+    const sanitizedAddress = rawAddress
+      .replace(/[\u0000-\u001F\u007F]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!sanitizedAddress) {
+      return res.status(400).json({
+        success: false,
+        error: "Address payload cannot be empty.",
+      });
+    }
+    if (sanitizedAddress.length > MAX_ONBOARDING_ADDRESS_LEN) {
+      return res.status(400).json({
+        success: false,
+        error: `Address exceeds maximum length of ${MAX_ONBOARDING_ADDRESS_LEN} characters.`,
+      });
+    }
+
+    const draft = resolveOnboardingDraft(req, true)!;
+    draft.address = sanitizedAddress;
+    draft.updatedAt = Date.now();
+    draft.expiresAt = Date.now() + ONBOARDING_DRAFT_TTL_MS;
+
+    const fp = getOnboardingClientFingerprint(req);
+    setOnboardingHandoffCookie(req, res, draft.token);
+    broadcastOnboardingEvent(draft.token, fp, {
+      type: "set-property-address",
+      address: sanitizedAddress,
+    });
+
+    const redirectPath = buildOnboardingRedirectPath(draft.token);
+
+    return res.status(200).json({
+      success: true,
+      sessionId: draft.token,
+      address: sanitizedAddress,
+      redirectUrl: buildSafeAbsoluteRedirectUrl(req, redirectPath),
+    });
+  };
+
+  const handleSetPropertyProfilePhoto = (req: express.Request, res: express.Response) => {
+    const contentType = ((req.headers["content-type"] as string) || "").toLowerCase();
+    if (!contentType.includes("application/json")) {
+      return res.status(415).json({
+        success: false,
+        error: "Content-Type header must be application/json.",
+      });
+    }
+
+    const rawBase64 =
+      req.body && typeof req.body === "object" && !Array.isArray(req.body)
+        ? (req.body as any).thumbnailBase64
+        : undefined;
+
+    const validated = validateAndNormalizeOnboardingPhoto(rawBase64);
+    if ("error" in validated) {
+      return res.status(400).json({
+        success: false,
+        error: validated.error,
+      });
+    }
+
+    const draft = resolveOnboardingDraft(req, true)!;
+    draft.thumbnailBase64 = validated.dataUrl;
+    draft.updatedAt = Date.now();
+    draft.expiresAt = Date.now() + ONBOARDING_DRAFT_TTL_MS;
+
+    const fp = getOnboardingClientFingerprint(req);
+    setOnboardingHandoffCookie(req, res, draft.token);
+    broadcastOnboardingEvent(draft.token, fp, {
+      type: "set-property-profile-photo",
+      thumbnailBase64: validated.dataUrl,
+    });
+
+    const redirectPath = buildOnboardingRedirectPath(draft.token);
+
+    return res.status(200).json({
+      success: true,
+      sessionId: draft.token,
+      mimeType: validated.mimeType,
+      bytes: validated.approxBytes,
+      redirectUrl: buildSafeAbsoluteRedirectUrl(req, redirectPath),
+    });
+  };
+
+  const onboardingTextParser = express.text({
+    type: (req) => {
+      const ct = ((req.headers["content-type"] as string) || "").toLowerCase();
+      return !ct || ct.startsWith("text/") || ct.includes("application/octet-stream");
+    },
+    limit: "64kb",
+  });
+
+  // Mount CORS + routes under both /api/create-account/* and /create-account/*
+  app.use(["/api/create-account", "/create-account"], applyOnboardingCors);
+
+  app.get(
+    ["/api/create-account/open-first-property", "/create-account/open-first-property"],
+    handleOpenFirstProperty
+  );
+
+  app.post(
+    ["/api/create-account/set-property-address", "/create-account/set-property-address"],
+    onboardingTextParser,
+    handleSetPropertyAddress
+  );
+
+  app.post(
+    ["/api/create-account/set-property-profile-photo", "/create-account/set-property-profile-photo"],
+    handleSetPropertyProfilePhoto
+  );
+
+  // Hydrate pending onboarding draft for SignUpOnboardingWizard
+  app.get("/api/create-account/onboarding-draft", (req, res) => {
+    const draft = resolveOnboardingDraft(req, false);
+    if (!draft) {
+      return res.status(200).json({
+        found: false,
+        mainStep: 1,
+        address: null,
+        thumbnailBase64: null,
+      });
+    }
+    return res.status(200).json({
+      found: true,
+      sessionId: draft.token,
+      mainStep: 1,
+      openFirstProperty: Boolean(draft.openFirstProperty),
+      address: draft.address || null,
+      thumbnailBase64: draft.thumbnailBase64 || null,
+    });
+  });
+
+  // Live SSE stream so external POSTs populate SignUpOnboardingWizard fields immediately if already open
+  const MAX_ONBOARDING_SSE_CLIENTS = 500;
+  app.get("/api/create-account/onboarding-stream", (req, res) => {
+    let totalClients = 0;
+    for (const clients of onboardingSseStreams.values()) {
+      totalClients += clients.size;
+    }
+    if (totalClients >= MAX_ONBOARDING_SSE_CLIENTS) {
+      return res.status(503).json({ error: "Too many active onboarding streams." });
+    }
+
+    const draft = resolveOnboardingDraft(req, false);
+    const fp = getOnboardingClientFingerprint(req);
+    const streamKeys = new Set<string>([`fp:${fp}`]);
+    if (draft?.token) {
+      streamKeys.add(draft.token);
+    } else if (isValidHandoffToken(req.query?.token)) {
+      streamKeys.add(req.query.token.trim().toLowerCase());
+    }
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+
+    for (const key of streamKeys) {
+      let set = onboardingSseStreams.get(key);
+      if (!set) {
+        set = new Set<express.Response>();
+        onboardingSseStreams.set(key, set);
+      }
+      set.add(res);
+    }
+
+    if (draft && (draft.address || draft.thumbnailBase64)) {
+      res.write(
+        `data: ${JSON.stringify({
+          type: "sync",
+          address: draft.address || null,
+          thumbnailBase64: draft.thumbnailBase64 || null,
+        })}\n\n`
+      );
+    } else {
+      res.write(": connected\n\n");
+    }
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(": ping\n\n");
+      } catch {
+        clearInterval(heartbeat);
+      }
+    }, 25000);
+
+    req.on("close", () => {
+      clearInterval(heartbeat);
+      for (const key of streamKeys) {
+        const set = onboardingSseStreams.get(key);
+        if (set) {
+          set.delete(res);
+          if (set.size === 0) onboardingSseStreams.delete(key);
+        }
+      }
+    });
+  });
+
+  app.post("/api/create-account/clear-draft", (req, res) => {
+    const draft = resolveOnboardingDraft(req, false);
+    const fp = getOnboardingClientFingerprint(req);
+    if (draft) {
+      onboardingDraftsByToken.delete(draft.token);
+    }
+    onboardingTokenByFingerprint.delete(fp);
+    return res.status(200).json({ success: true });
   });
 
   // Dedicated endpoint to serve the Firebase Applet Config JSON file to the frontend and Service Worker

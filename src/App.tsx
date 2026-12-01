@@ -593,22 +593,65 @@ function AppWrapper() {
   const prevIsAuthenticatedRef = useRef<boolean | null>(null);
   const hasRunCompressionRef = useRef(false);
 
+  const initialOnboardingHandoff = useMemo(() => {
+    if (typeof window === 'undefined') return { openFirstProperty: false, token: null as string | null };
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const pathname = window.location.pathname.toLowerCase();
+      const openFirstProperty =
+        params.get('onboarding') === 'first-property' ||
+        pathname.includes('/create-account/open-first-property');
+      const rawToken = (params.get('handoff') || params.get('token') || '').trim();
+      const validToken = /^[a-f0-9]{16,64}$/i.test(rawToken) ? rawToken.toLowerCase() : null;
+      return { openFirstProperty, token: validToken };
+    } catch {
+      return { openFirstProperty: false, token: null as string | null };
+    }
+  }, []);
+
   const [nav, setNav] = useState<NavigationState>({
-    currentScreen: 'splash',
+    currentScreen: initialOnboardingHandoff.openFirstProperty ? 'auth' : 'splash',
     lastScreen: null,
     direction: 'none'
   });
 
-  const [screenHistory, setScreenHistory] = useState<Screen[]>(['splash']);
+  const [screenHistory, setScreenHistory] = useState<Screen[]>([
+    initialOnboardingHandoff.openFirstProperty ? 'auth' : 'splash'
+  ]);
   const [showInterstitial, setShowInterstitial] = useState(false);
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
-  const [isSignUpOnboardingActive, setIsSignUpOnboardingActive] = useState(false);
-  const isSignUpOnboardingActiveRef = useRef(false);
+  const [isSignUpOnboardingActive, setIsSignUpOnboardingActive] = useState(
+    initialOnboardingHandoff.openFirstProperty
+  );
+  const [onboardingHandoffToken, setOnboardingHandoffToken] = useState<string | null>(
+    initialOnboardingHandoff.token
+  );
+  const isSignUpOnboardingActiveRef = useRef(initialOnboardingHandoff.openFirstProperty);
   const onboardingPropertyRef = useRef<Property | null>(null);
   const setSignUpOnboardingActive = (active: boolean) => {
+    const wasActive = isSignUpOnboardingActiveRef.current;
     isSignUpOnboardingActiveRef.current = active;
     setIsSignUpOnboardingActive(active);
+    if (!active) {
+      const tokenToClear = onboardingHandoffToken;
+      setOnboardingHandoffToken(null);
+      if (wasActive || tokenToClear) {
+        const clearUrl = tokenToClear
+          ? `/api/create-account/clear-draft?token=${encodeURIComponent(tokenToClear)}`
+          : '/api/create-account/clear-draft';
+        fetch(clearUrl, { method: 'POST', credentials: 'include' }).catch(() => {});
+      }
+    }
   };
+
+  // Strip onboarding handoff query params after capturing them so later reloads behave normally
+  useEffect(() => {
+    if (initialOnboardingHandoff.openFirstProperty && typeof window !== 'undefined') {
+      try {
+        window.history.replaceState({}, document.title, '/');
+      } catch {}
+    }
+  }, [initialOnboardingHandoff.openFirstProperty]);
   const [isVideoTutorialOpen, setIsVideoTutorialOpen] = useState(false);
   const [viewStatsRevenueDetails, setViewStatsRevenueDetails] = useState(false);
   const [scrollStatsToBottom, setScrollStatsToBottom] = useState(false);
@@ -3168,7 +3211,9 @@ function AppWrapper() {
     if (nav.currentScreen === 'splash') {
       if (authLoading) return;
       const timer = setTimeout(() => {
-        if (isAuthenticated) {
+        if (isSignUpOnboardingActive || isSignUpOnboardingActiveRef.current) {
+          navigate('auth', 'none');
+        } else if (isAuthenticated) {
           navigate('dashboard', 'push');
         } else {
           navigate('auth', 'none');
@@ -3176,7 +3221,7 @@ function AppWrapper() {
       }, 600);
       return () => clearTimeout(timer);
     }
-  }, [nav.currentScreen, isAuthenticated, authLoading]);
+  }, [nav.currentScreen, isAuthenticated, authLoading, isSignUpOnboardingActive]);
 
   const handleClearCache = () => {
     try {
@@ -3279,6 +3324,7 @@ function AppWrapper() {
             setIsUserDataLoading={setIsUserDataLoading}
             onRestoreProperties={handleRestoreUserProperties}
             isSignUpWizardActive={isSignUpOnboardingActive}
+            onboardingHandoffToken={onboardingHandoffToken}
             onStartSignUpWizard={() => setSignUpOnboardingActive(true)}
             onExitSignUpWizard={handleExitSignUpWizard}
             onBeginOnboardingAuth={handleBeginOnboardingAuth}
@@ -3365,6 +3411,7 @@ function AppWrapper() {
           setIsUserDataLoading={setIsUserDataLoading}
           onRestoreProperties={handleRestoreUserProperties}
           isSignUpWizardActive={isSignUpOnboardingActive}
+          onboardingHandoffToken={onboardingHandoffToken}
           onStartSignUpWizard={() => setSignUpOnboardingActive(true)}
           onExitSignUpWizard={handleExitSignUpWizard}
           onBeginOnboardingAuth={handleBeginOnboardingAuth}
@@ -3605,6 +3652,7 @@ interface AppContentProps {
   setIsUserDataLoading?: React.Dispatch<React.SetStateAction<boolean>>;
   onRestoreProperties?: () => void;
   isSignUpWizardActive?: boolean;
+  onboardingHandoffToken?: string | null;
   onStartSignUpWizard?: () => void;
   onExitSignUpWizard?: () => void;
   onBeginOnboardingAuth?: () => void;
@@ -3693,6 +3741,7 @@ function AppContent({
   handlePropertyMove,
   setProperties,
   isSignUpWizardActive = false,
+  onboardingHandoffToken = null,
   onStartSignUpWizard,
   onExitSignUpWizard,
   onBeginOnboardingAuth,
@@ -5549,6 +5598,7 @@ function AppContent({
                     navigate('dashboard', 'push');
                   }}
                   isSignUpWizardActive={isSignUpWizardActive}
+                  onboardingHandoffToken={onboardingHandoffToken}
                   onStartSignUpWizard={onStartSignUpWizard}
                   onExitSignUpWizard={onExitSignUpWizard}
                   onBeginOnboardingAuth={onBeginOnboardingAuth}

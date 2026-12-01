@@ -138,6 +138,7 @@ export interface SignUpOnboardingWizardProps {
   userProfile?: UserProfile;
   setUserProfile?: React.Dispatch<React.SetStateAction<UserProfile>>;
   setIntegrationsTrigger?: React.Dispatch<React.SetStateAction<number>>;
+  onboardingHandoffToken?: string | null;
 }
 
 /**
@@ -364,6 +365,7 @@ export function SignUpOnboardingWizard({
   userProfile,
   setUserProfile,
   setIntegrationsTrigger,
+  onboardingHandoffToken = null,
 }: SignUpOnboardingWizardProps) {
   const { language, setLanguage, theme, setTheme, isRTL } = useLanguage();
   const isLight = theme === 'light';
@@ -484,6 +486,86 @@ export function SignUpOnboardingWizard({
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
+
+  // Hydrate & live-sync property address and profile photo injected via Create Account APIs
+  useEffect(() => {
+    let active = true;
+    const tokenQuery = onboardingHandoffToken
+      ? `?token=${encodeURIComponent(onboardingHandoffToken)}`
+      : '';
+
+    const applyInjectedData = async (payload: {
+      address?: string | null;
+      thumbnailBase64?: string | null;
+      openFirstProperty?: boolean;
+      type?: string;
+    }) => {
+      if (!active || !payload) return;
+
+      if (payload.openFirstProperty || payload.type === 'open-first-property') {
+        setMainStep(1);
+        setPropSubStep(1);
+      }
+
+      if (typeof payload.address === 'string' && payload.address.trim()) {
+        setAddress(payload.address.trim());
+        setDirectCoords(null);
+        setGeoError(null);
+      }
+
+      if (
+        typeof payload.thumbnailBase64 === 'string' &&
+        /^data:image\/(jpeg|png|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(
+          payload.thumbnailBase64.trim()
+        )
+      ) {
+        const cleanDataUrl = payload.thumbnailBase64.trim();
+        try {
+          const compressed = await compressImage(cleanDataUrl);
+          if (active) setImage(compressed);
+        } catch {
+          if (active) setImage(cleanDataUrl);
+        }
+      }
+    };
+
+    // 1. Fetch any draft already posted before the wizard mounted
+    fetch(`/api/create-account/onboarding-draft${tokenQuery}`, {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.found) {
+          applyInjectedData(data);
+        }
+      })
+      .catch(() => {});
+
+    // 2. Subscribe to live updates in case address/photo APIs are called while Step 1 is already open
+    let eventSource: EventSource | null = null;
+    if (typeof EventSource !== 'undefined') {
+      try {
+        eventSource = new EventSource(`/api/create-account/onboarding-stream${tokenQuery}`, {
+          withCredentials: true,
+        });
+        eventSource.onmessage = (evt) => {
+          try {
+            const parsed = JSON.parse(evt.data);
+            applyInjectedData(parsed);
+          } catch {}
+        };
+      } catch {}
+    }
+
+    return () => {
+      active = false;
+      if (eventSource) {
+        eventSource.close();
+      }
+    };
+  }, [onboardingHandoffToken]);
 
   // Load dynamic Stripe status & pricing (same endpoints as BillingScreen)
   useEffect(() => {
