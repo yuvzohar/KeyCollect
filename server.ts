@@ -2944,7 +2944,7 @@ Return valid JSON with:
                 To learn more about our features and discover how KeyCollect can help you, visit our website:
               </p>
               <p style="font-size: 15px; font-weight: 700; margin: 0 0 20px 0;">
-                <a href="https://property-genius.co" style="color: #129c47; text-decoration: underline;">https://property-genius.co</a>
+                <a href="https://www.keycollect.co" style="color: #129c47; text-decoration: underline;">https://www.keycollect.co</a>
               </p>
 
               <p style="font-size: 15px; font-weight: 500; color: #2d3b2f; line-height: 1.6; margin: 0 0 20px 0;">
@@ -2965,7 +2965,7 @@ Return valid JSON with:
               <!-- Deep Link Call To Action Buttons -->
               <div style="margin-top: 32px; text-align: left;">
                 <a href="https://property-genius.app" style="background-color: #129c47; color: #ffffff; display: inline-block; padding: 14px 28px; font-size: 15px; font-weight: 700; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(18, 156, 71, 0.25); text-align: center; margin-right: 12px; margin-bottom: 8px;">Access Web App</a>
-                <a href="https://property-genius.co" style="background-color: #f4f7f4; color: #0f1811; border: 1px solid #d1dbd2; display: inline-block; padding: 14px 24px; font-size: 15px; font-weight: 700; text-decoration: none; border-radius: 12px; text-align: center; margin-bottom: 8px;">Visit Website</a>
+                <a href="https://www.keycollect.co" style="background-color: #f4f7f4; color: #0f1811; border: 1px solid #d1dbd2; display: inline-block; padding: 14px 24px; font-size: 15px; font-weight: 700; text-decoration: none; border-radius: 12px; text-align: center; margin-bottom: 8px;">Visit Website</a>
               </div>
             </td>
           </tr>

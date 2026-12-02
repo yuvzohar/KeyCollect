@@ -8,7 +8,7 @@ interface CrossPromotionCardProps {
 }
 
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.propertygenius.app';
-const WEBSITE_URL = 'https://property-genius.co/';
+const WEBSITE_URL = 'https://www.keycollect.co/';
 
 export function CrossPromotionCard({ className = '', variant = 'default' }: CrossPromotionCardProps) {
   const { language, theme } = useLanguage();
@@ -176,7 +176,7 @@ export function CrossPromotionCard({ className = '', variant = 'default' }: Cros
           </div>
         </div>
 
-        {/* Website Link: www.property-genius.co */}
+        {/* Website Link: www.keycollect.co */}
         <a
           id="link-cross-promo-website"
           href={WEBSITE_URL}
@@ -187,9 +187,9 @@ export function CrossPromotionCard({ className = '', variant = 'default' }: Cros
               ? 'bg-[#129c47] hover:bg-[#0e823a] text-white border-transparent shadow-sm hover:shadow'
               : 'bg-[#129c47] hover:bg-[#16aa4f] text-white border-transparent shadow-sm hover:shadow'
           }`}
-          title="Visit www.property-genius.co in a new tab"
+          title="Visit www.keycollect.co in a new tab"
         >
-          <span>www.property-genius.co</span>
+          <span>www.keycollect.co</span>
           <ExternalLink size={14} className="group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
         </a>
       </div>

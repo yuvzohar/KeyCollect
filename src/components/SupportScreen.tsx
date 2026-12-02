@@ -732,7 +732,7 @@ export function SupportScreen({
   };
 
   const handleCopyEmail = () => {
-    navigator.clipboard?.writeText('support@property-genius.co');
+    navigator.clipboard?.writeText('support@keycollect.co');
     setCopiedToast(true);
     setTimeout(() => setCopiedToast(false), 2500);
   };
@@ -1191,7 +1191,7 @@ export function SupportScreen({
                   className="mt-1 text-xs sm:text-sm font-black text-[#0f1811] dark:text-[#dce5da] truncate cursor-pointer hover:underline flex items-center gap-1.5 group"
                   title="Click to copy email"
                 >
-                  <span>support@property-genius.co</span>
+                  <span>support@keycollect.co</span>
                   <Copy size={13} className="text-slate-400 group-hover:text-amber-600 transition-colors shrink-0" />
                 </div>
               </div>
