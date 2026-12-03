@@ -2499,6 +2499,192 @@ ${roomsSpec}
     }
   });
 
+  // Historical FX Rate Lookup API (per-date conversion between any supported currencies, incl. GEL, ILS, AED, etc.)
+  const ALLOWED_HISTORICAL_FX_CODES = new Set([
+    "USD", "EUR", "GBP", "CAD", "AUD", "JPY", "GEL", "CHF", "CNY",
+    "ILS", "INR", "BRL", "MXN", "ZAR", "AED", "SGD", "HKD", "NZD",
+    "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "TRY", "RON", "BGN",
+    "THB", "KRW", "TWD", "PHP", "IDR", "MYR", "VND"
+  ]);
+  const FALLBACK_USD_BASE_RATES: Record<string, number> = {
+    USD: 1.0, EUR: 0.92, GBP: 0.79, CAD: 1.36, AUD: 1.52, JPY: 154.5,
+    GEL: 2.76, CHF: 0.90, CNY: 7.24, ILS: 3.12, INR: 83.5, BRL: 5.42,
+    MXN: 18.25, ZAR: 18.15, AED: 3.6725, SGD: 1.35, HKD: 7.80, NZD: 1.65,
+    SEK: 10.6, NOK: 10.8, DKK: 6.85, PLN: 3.98, CZK: 23.2, HUF: 365.0,
+    TRY: 34.0, RON: 4.58, BGN: 1.80, THB: 34.5, KRW: 1380.0, TWD: 32.2,
+    PHP: 57.5, IDR: 15800.0, MYR: 4.45, VND: 25300.0
+  };
+  const MAX_HISTORICAL_FX_CACHE = 2500;
+  const historicalFxCache = new Map<string, { rate: number; effectiveDate: string; source: string; cachedAt: number }>();
+
+  const fetchJsonWithTimeout = async (url: string, timeoutMs = 5000): Promise<any | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(url, { signal: controller.signal, redirect: "follow" });
+      if (!resp.ok) return null;
+      return await resp.json();
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const setHistoricalFxCache = (key: string, entry: { rate: number; effectiveDate: string; source: string; cachedAt: number }) => {
+    if (historicalFxCache.size >= MAX_HISTORICAL_FX_CACHE) {
+      const oldestKey = historicalFxCache.keys().next().value;
+      if (oldestKey) historicalFxCache.delete(oldestKey);
+    }
+    historicalFxCache.set(key, entry);
+  };
+
+  const fetchSingleHistoricalRate = async (
+    dateStr: string,
+    fromUpper: string,
+    toUpper: string
+  ): Promise<{ rate: number; effectiveDate: string; source: string }> => {
+    if (fromUpper === toUpper) {
+      return { rate: 1, effectiveDate: dateStr, source: "identity" };
+    }
+    const cacheKey = `${dateStr}:${fromUpper}:${toUpper}`;
+    const cached = historicalFxCache.get(cacheKey);
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    if (cached) {
+      const isTodayEntry = dateStr >= todayUtc;
+      if (!isTodayEntry || Date.now() - cached.cachedAt < 15 * 60 * 1000) {
+        return { rate: cached.rate, effectiveDate: cached.effectiveDate, source: cached.source };
+      }
+    }
+
+    const fromLower = fromUpper.toLowerCase();
+    const toLower = toUpper.toLowerCase();
+
+    // 1. Primary: fawazahmed0/currency-api on jsDelivr (supports 200+ currencies including GEL, ILS, AED)
+    const jsdelivrUrl = `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${dateStr}/v1/currencies/${fromLower}.json`;
+    const primaryData = await fetchJsonWithTimeout(jsdelivrUrl, 5000);
+    const primaryRate = primaryData?.[fromLower]?.[toLower];
+    if (typeof primaryRate === "number" && Number.isFinite(primaryRate) && primaryRate > 0) {
+      const resEntry = { rate: primaryRate, effectiveDate: primaryData.date || dateStr, source: "jsdelivr-historical" };
+      setHistoricalFxCache(cacheKey, { ...resEntry, cachedAt: Date.now() });
+      return resEntry;
+    }
+
+    // 2. Mirror: currency-api.pages.dev
+    const mirrorUrl = `https://${dateStr}.currency-api.pages.dev/v1/currencies/${fromLower}.json`;
+    const mirrorData = await fetchJsonWithTimeout(mirrorUrl, 5000);
+    const mirrorRate = mirrorData?.[fromLower]?.[toLower];
+    if (typeof mirrorRate === "number" && Number.isFinite(mirrorRate) && mirrorRate > 0) {
+      const resEntry = { rate: mirrorRate, effectiveDate: mirrorData.date || dateStr, source: "pages-historical" };
+      setHistoricalFxCache(cacheKey, { ...resEntry, cachedAt: Date.now() });
+      return resEntry;
+    }
+
+    // 3. Tertiary: Frankfurter ECB historical archive (covers older pre-2024 dates for ECB currencies)
+    const frankfurterUrl = `https://api.frankfurter.dev/v1/${dateStr}?base=${fromUpper}&symbols=${toUpper}`;
+    const frankData = await fetchJsonWithTimeout(frankfurterUrl, 5000);
+    const frankRate = frankData?.rates?.[toUpper];
+    if (typeof frankRate === "number" && Number.isFinite(frankRate) && frankRate > 0) {
+      const resEntry = { rate: frankRate, effectiveDate: frankData.date || dateStr, source: "frankfurter-historical" };
+      setHistoricalFxCache(cacheKey, { ...resEntry, cachedAt: Date.now() });
+      return resEntry;
+    }
+
+    // 4. Latest online rate fallback (for today before daily archive publishes, or missing date gaps)
+    const latestJsdelivr = await fetchJsonWithTimeout(
+      `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${fromLower}.json`,
+      5000
+    );
+    const latestRate = latestJsdelivr?.[fromLower]?.[toLower];
+    if (typeof latestRate === "number" && Number.isFinite(latestRate) && latestRate > 0) {
+      const resEntry = { rate: latestRate, effectiveDate: latestJsdelivr.date || todayUtc, source: "jsdelivr-latest" };
+      setHistoricalFxCache(cacheKey, { ...resEntry, cachedAt: Date.now() });
+      return resEntry;
+    }
+
+    const erApiData = await fetchJsonWithTimeout(`https://open.er-api.com/v6/latest/${fromUpper}`, 5000);
+    const erRate = erApiData?.rates?.[toUpper];
+    if (typeof erRate === "number" && Number.isFinite(erRate) && erRate > 0) {
+      const resEntry = { rate: erRate, effectiveDate: todayUtc, source: "open-er-latest" };
+      setHistoricalFxCache(cacheKey, { ...resEntry, cachedAt: Date.now() });
+      return resEntry;
+    }
+
+    // 5. Ultimate baseline ratio fallback so user records are never corrupted
+    const baseFrom = FALLBACK_USD_BASE_RATES[fromUpper] || 1;
+    const baseTo = FALLBACK_USD_BASE_RATES[toUpper] || 1;
+    return {
+      rate: baseTo / baseFrom,
+      effectiveDate: dateStr,
+      source: "baseline-fallback",
+    };
+  };
+
+  app.post("/api/historical-exchange-rates", async (req, res) => {
+    try {
+      const rawFrom = typeof req.body?.from === "string" ? req.body.from.trim().toUpperCase() : "";
+      const rawTo = typeof req.body?.to === "string" ? req.body.to.trim().toUpperCase() : "";
+      const rawDates = Array.isArray(req.body?.dates) ? req.body.dates : [];
+
+      if (!ALLOWED_HISTORICAL_FX_CODES.has(rawFrom) || !ALLOWED_HISTORICAL_FX_CODES.has(rawTo)) {
+        return res.status(400).json({
+          success: false,
+          error: "Unsupported or invalid ISO currency code.",
+        });
+      }
+
+      const todayUtc = new Date().toISOString().slice(0, 10);
+      const uniqueDatesSet = new Set<string>();
+      for (const d of rawDates) {
+        if (typeof d !== "string") continue;
+        const clean = d.trim().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) continue;
+        const parsed = new Date(`${clean}T00:00:00Z`);
+        if (Number.isNaN(parsed.getTime())) continue;
+        let clamped = clean;
+        if (clamped > todayUtc) clamped = todayUtc;
+        if (clamped < "2000-01-01") clamped = "2000-01-01";
+        uniqueDatesSet.add(clamped);
+        if (uniqueDatesSet.size >= 200) break;
+      }
+
+      if (uniqueDatesSet.size === 0) {
+        uniqueDatesSet.add(todayUtc);
+      }
+
+      const uniqueDates = Array.from(uniqueDatesSet);
+      const results: Record<string, { rate: number; effectiveDate: string; source: string }> = {};
+
+      // Bounded concurrency (6 parallel requests max)
+      const CONCURRENCY = 6;
+      for (let i = 0; i < uniqueDates.length; i += CONCURRENCY) {
+        const batch = uniqueDates.slice(i, i + CONCURRENCY);
+        const batchResults = await Promise.all(
+          batch.map(async (dateStr) => {
+            const entry = await fetchSingleHistoricalRate(dateStr, rawFrom, rawTo);
+            return [dateStr, entry] as const;
+          })
+        );
+        for (const [dateStr, entry] of batchResults) {
+          results[dateStr] = entry;
+        }
+      }
+
+      return res.status(200).json({
+        success: true,
+        from: rawFrom,
+        to: rawTo,
+        rates: results,
+      });
+    } catch (err) {
+      console.error("[HistoricalFX] Lookup error:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Failed to fetch historical exchange rates.",
+      });
+    }
+  });
+
   // API Route for Gmail MCP Real-time AI Agent Email Analysis
   // API Route for Gmail MCP Real-time AI Agent Email Analysis
   app.post("/api/gmail-mcp/ai-analyze-email", async (req, res) => {

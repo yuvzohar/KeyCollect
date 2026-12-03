@@ -506,6 +506,7 @@ export function AddTenantScreen({ propertyId, onNavigate, onSave, onSilentUpdate
       image,
       addToContacts,
       files: tenantFiles,
+      createdAt: tenantToEdit?.createdAt || new Date().toISOString(),
       ...({
         reminderTime: paymentFrequency === 'Once' ? undefined : reminderTime,
         reminderWeekday: paymentFrequency === 'Weekly' ? reminderWeekday : undefined

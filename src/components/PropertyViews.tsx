@@ -53,7 +53,7 @@ import { BlogArticle, PropertyPhaseTag } from '../data/blogData';
 import { PhaseBlogCardsSection } from './PhaseBlogCardsSection';
 import { formatToDDMMYYYY, getRecurringIntervalLabel, cleanAndParseAmount, parseCsvDate, parseCSVLine, getUniqueSuppliers, createNewSupplierFromCsv, validateAndParseCSV } from '../utils/csvHelpers';
 import { getPredefinedCategoryLabel, PREDEFINED_PROFESSIONS_LIST, getPredefinedProfessionLabel, getProfessionIcon, getPredefinedCategories } from '../utils/categoryHelpers';
-import { checkIsPremiumActive, getContactConnectedProperties, getTenantPayments, deduplicateTenants, getPropertyNetIncome, getBillOccurrences, getNextPaymentDate } from '../utils/tenantHelpers';
+import { checkIsPremiumActive, getContactConnectedProperties, getTenantPayments, deduplicateTenants, getPropertyNetIncome, getBillOccurrences, getNextPaymentDate, parseFinancialDate, parseNumericAmount } from '../utils/tenantHelpers';
 import { GOOGLE_MAPS_API_KEY, hasValidMapsKey, PROPERTY_COLORS, PropertyMarkers, PropertyMap, PreviewMap, PropertyMarker, MapSetupSplash } from './PropertyMapMarkers';
 import { AppLogo } from './AppLogo';
 import { SplashScreen } from './SplashScreen';
@@ -336,8 +336,8 @@ function PropertyPhaseView({ property, viewPhase, onSetViewPhase, onNavigate, on
         m.expenses.forEach(exp => {
           let formattedDate = exp.date;
           if (exp.date) {
-            const parsed = new Date(exp.date);
-            if (!isNaN(parsed.getTime())) {
+            const parsed = parseFinancialDate(exp.date);
+            if (parsed) {
               const yyyy = parsed.getFullYear();
               const mm = String(parsed.getMonth() + 1).padStart(2, '0');
               const dd = String(parsed.getDate()).padStart(2, '0');
@@ -348,7 +348,7 @@ function PropertyPhaseView({ property, viewPhase, onSetViewPhase, onNavigate, on
             id: `ms-exp-${m.id}-${exp.id}`,
             propertyId: property.id,
             name: exp.name ? `${exp.name} (${m.name || 'Milestone'})` : (m.name || 'Milestone Expense'),
-            amount: Number(exp.amount) || 0,
+            amount: parseNumericAmount(exp.amount),
             date: formattedDate || new Date().toISOString().split('T')[0],
             status: 'Paid',
             category: 'Milestones',
@@ -3296,8 +3296,8 @@ function PropertyReadyView({
         m.expenses.forEach(exp => {
           let formattedDate = exp.date;
           if (exp.date) {
-            const parsed = new Date(exp.date);
-            if (!isNaN(parsed.getTime())) {
+            const parsed = parseFinancialDate(exp.date);
+            if (parsed) {
               const yyyy = parsed.getFullYear();
               const mm = String(parsed.getMonth() + 1).padStart(2, '0');
               const dd = String(parsed.getDate()).padStart(2, '0');
@@ -3308,7 +3308,7 @@ function PropertyReadyView({
             id: `ms-exp-${m.id}-${exp.id}`,
             propertyId: property.id,
             name: exp.name ? `${exp.name} (${m.name || 'Milestone'})` : (m.name || 'Milestone Expense'),
-            amount: Number(exp.amount) || 0,
+            amount: parseNumericAmount(exp.amount),
             date: formattedDate || new Date().toISOString().split('T')[0],
             status: 'Paid',
             category: 'Milestones',

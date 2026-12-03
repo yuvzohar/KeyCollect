@@ -224,26 +224,72 @@ export function getContactConnectedProperties(cId: string, properties: Property[
   }).filter(Boolean) as { property: Property; matching: MilestoneContact[]; phases: ('planning' | 'work' | 'ready')[] }[];
 }
 
+export function parseNumericAmount(val: any): number {
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (val === null || val === undefined) return 0;
+  const cleaned = String(val).replace(/[^0-9.\-]/g, '');
+  const parsed = parseFloat(cleaned);
+  return isNaN(parsed) ? 0 : parsed;
+}
+
+/**
+ * Safely parses ISO (YYYY-MM-DD), DD/MM/YYYY, MM/DD/YYYY, timestamps, or Date objects
+ * into a local-noon Date (avoiding UTC midnight timezone shift or Invalid Date on DD/MM/YYYY).
+ */
+export function parseFinancialDate(dateInput?: string | number | Date | null): Date | null {
+  if (dateInput === null || dateInput === undefined || dateInput === '') return null;
+  if (dateInput instanceof Date) {
+    return isNaN(dateInput.getTime()) ? null : dateInput;
+  }
+  if (typeof dateInput === 'number') {
+    const d = new Date(dateInput);
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  const trimmed = String(dateInput).trim();
+  if (!trimmed) return null;
+
+  // 1. ISO prefix YYYY-MM-DD (optionally followed by T...)
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|T|\s)/);
+  if (isoMatch) {
+    const y = parseInt(isoMatch[1], 10);
+    const m = parseInt(isoMatch[2], 10);
+    const d = parseInt(isoMatch[3], 10);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return new Date(y, m - 1, d, 12, 0, 0);
+    }
+  }
+
+  // 2. DD/MM/YYYY, DD.MM.YYYY, DD-MM-YYYY (or MM/DD/YYYY when second part > 12)
+  const dmyMatch = trimmed.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);
+  if (dmyMatch) {
+    const p1 = parseInt(dmyMatch[1], 10);
+    const p2 = parseInt(dmyMatch[2], 10);
+    const y = parseInt(dmyMatch[3], 10);
+    let day = p1;
+    let month = p2;
+    if (p1 > 12 && p2 <= 12) {
+      day = p1;
+      month = p2;
+    } else if (p2 > 12 && p1 <= 12) {
+      month = p1;
+      day = p2;
+    }
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return new Date(y, month - 1, day, 12, 0, 0);
+    }
+  }
+
+  // 3. Fallback to native Date parser
+  const parsed = new Date(trimmed);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export function getTenantPayments(tenant: Tenant): { date: Date; amount: number }[] {
-  const amount = parseFloat(tenant.amount) || 0;
+  const amount = parseNumericAmount(tenant.amount);
   if (amount <= 0 || !tenant.startDate) return [];
 
-  // Parse YYYY-MM-DD
-  const parseDate = (dStr: string) => {
-    const parts = dStr.split('-');
-    if (parts.length === 3) {
-      const y = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      const d = parseInt(parts[2], 10);
-      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
-        return new Date(y, m - 1, d);
-      }
-    }
-    const d = new Date(dStr);
-    return isNaN(d.getTime()) ? null : d;
-  };
-
-  const start = parseDate(tenant.startDate);
+  const start = parseFinancialDate(tenant.startDate);
   if (!start) return [];
 
   const payments: { date: Date; amount: number }[] = [];
@@ -253,7 +299,9 @@ export function getTenantPayments(tenant: Tenant): { date: Date; amount: number 
     return payments;
   }
 
-  const end = tenant.endDate ? parseDate(tenant.endDate) : new Date(new Date().getFullYear() + 2, 11, 31);
+  const end = tenant.endDate
+    ? parseFinancialDate(tenant.endDate)
+    : new Date(new Date().getFullYear() + 2, 11, 31, 12, 0, 0);
   if (!end) {
     payments.push({ date: start, amount });
     return payments;
@@ -288,10 +336,10 @@ export function getTenantPayments(tenant: Tenant): { date: Date; amount: number 
     while (current <= end && safetyCounter < 1000) {
       safetyCounter++;
       payments.push({ date: new Date(current), amount });
-      
-      const nextMonth = new Date(current.getFullYear(), current.getMonth() + 1, start.getDate());
+
+      const nextMonth = new Date(current.getFullYear(), current.getMonth() + 1, start.getDate(), 12, 0, 0);
       if (nextMonth.getDate() !== start.getDate()) {
-        const lastDayOfNextMonth = new Date(current.getFullYear(), current.getMonth() + 2, 0);
+        const lastDayOfNextMonth = new Date(current.getFullYear(), current.getMonth() + 2, 0, 12, 0, 0);
         if (nextMonth > lastDayOfNextMonth) {
           nextMonth.setTime(lastDayOfNextMonth.getTime());
         }
@@ -301,6 +349,18 @@ export function getTenantPayments(tenant: Tenant): { date: Date; amount: number 
   }
 
   return payments;
+}
+
+export function getTenantPaymentOccurrences(tenant: Tenant): { date: Date; amount: number }[] {
+  const pms = getTenantPayments(tenant);
+  if (pms.length > 0) return pms;
+  const amount = parseNumericAmount(tenant.amount);
+  if (amount <= 0) return [];
+  const fallbackDate =
+    parseFinancialDate(tenant.startDate) ||
+    parseFinancialDate((tenant as any).createdAt) ||
+    new Date();
+  return [{ date: fallbackDate, amount }];
 }
 
 // Helper to deduplicate contacts
@@ -459,80 +519,137 @@ export function getPropertyCalendarIncomeSum(prop: Property): number {
   const events = prop.calendarEvents || [];
   return events.reduce((sum, ev) => {
     if (ev.type === 'income' && ev.status !== 'cancelled') {
-      const amt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+      const amt = parseNumericAmount(ev.amount);
       if (amt > 0) return sum + amt;
     }
     return sum;
   }, 0);
 }
 
-// Helper to calculate property net income
-export function getPropertyNetIncome(prop: Property, tenantsList: Tenant[]): number {
-  const propertyTenants = deduplicateTenants(tenantsList).filter(t => t.propertyId === prop.id);
-  const allPayments = propertyTenants.flatMap(tenant => {
-    const pms = getTenantPayments(tenant);
-    if (pms.length > 0) {
-      return pms.map((p) => ({
-        date: p.date,
-        amount: p.amount,
-      }));
+/**
+ * Returns a unified list of ALL expense bills for a property across ALL phases
+ * ('planning', 'work', 'ready', and untagged), combining:
+ * 1. Direct bills in `property.bills`
+ * 2. Milestone expenses in `property.milestones[].expenses` (matching PropertyViews)
+ */
+export function getPropertyAllExpenseBills(prop: Property): Bill[] {
+  const directBills: Bill[] = (prop.bills || []).map((b) => ({
+    ...b,
+    propertyId: b.propertyId || prop.id,
+    amount: parseNumericAmount(b.amount),
+    recurringAmount:
+      b.recurringAmount !== undefined && b.recurringAmount !== null
+        ? parseNumericAmount(b.recurringAmount)
+        : undefined,
+  }));
+
+  const milestoneBills: Bill[] = [];
+  (prop.milestones || []).forEach((m: any) => {
+    const mPhase =
+      m.phase ||
+      (prop.status === 'ready'
+        ? 'ready'
+        : prop.status === 'work'
+        ? 'work'
+        : 'planning');
+    if (Array.isArray(m.expenses) && m.expenses.length > 0) {
+      m.expenses.forEach((exp: any) => {
+        const rawDate = exp.date || m.date || exp.createdAt || '';
+        let formattedDate = rawDate;
+        const parsed = parseFinancialDate(rawDate);
+        if (parsed) {
+          const yyyy = parsed.getFullYear();
+          const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+          const dd = String(parsed.getDate()).padStart(2, '0');
+          formattedDate = `${yyyy}-${mm}-${dd}`;
+        }
+        milestoneBills.push({
+          id: `ms-exp-${m.id}-${exp.id}`,
+          propertyId: prop.id,
+          name: exp.name
+            ? `${exp.name} (${m.name || 'Milestone'})`
+            : m.name || 'Milestone Expense',
+          amount: parseNumericAmount(exp.amount),
+          date: formattedDate || new Date().toISOString().split('T')[0],
+          status: 'Paid',
+          category: 'Milestones',
+          notes: exp.details || '',
+          phase: mPhase,
+          recurringInterval: 'one-time',
+          ...(exp.createdAt ? { createdAt: exp.createdAt } : {}),
+        } as Bill);
+      });
     }
-    const rentAmount = parseFloat(String(tenant.amount || 0).replace(/,/g, '')) || 0;
-    return [{
-      date: tenant.startDate ? new Date(tenant.startDate) : new Date(),
-      amount: rentAmount,
-    }];
   });
+
+  return [...directBills, ...milestoneBills];
+}
+
+// Helper to calculate property net income (aligned 1-to-1 with Financials 'All' timeframe)
+export function getPropertyNetIncome(prop: Property, tenantsList: Tenant[], upToDate: Date = new Date()): number {
+  const propertyTenants = deduplicateTenants(tenantsList).filter(t => t.propertyId === prop.id);
+  const allPayments = propertyTenants.flatMap(tenant => getTenantPaymentOccurrences(tenant));
 
   const rentSum = allPayments.reduce((sum, p) => sum + p.amount, 0);
   const calendarIncomeSum = getPropertyCalendarIncomeSum(prop);
-  const allPropBills = prop.bills || [];
-  const billsSum = allPropBills.reduce((sum: number, bill: any) => {
-    const amt = parseFloat(String(bill.amount || bill.recurringAmount || 0).replace(/,/g, '')) || 0;
-    return sum + amt;
+
+  const allExpenseBills = getPropertyAllExpenseBills(prop);
+  const totalExpensesSum = allExpenseBills.reduce((sum, bill) => {
+    const occurrences = getBillOccurrences(bill, upToDate);
+    return sum + occurrences.reduce((acc, occ) => acc + occ.amount, 0);
   }, 0);
 
-  let milestoneExpensesSum = 0;
-  if (prop.milestones) {
-    prop.milestones.forEach((m: any) => {
-      if (m.expenses) {
-        m.expenses.forEach((exp: any) => {
-          const amt = parseFloat(String(exp.amount || 0).replace(/,/g, '')) || 0;
-          milestoneExpensesSum += amt;
-        });
-      }
-    });
-  }
-
-  return (rentSum + calendarIncomeSum) - (billsSum + milestoneExpensesSum);
+  return (rentSum + calendarIncomeSum) - totalExpensesSum;
 }
 
 // Utility function to generate all instances of recurring bills/expenses
 export function getBillOccurrences(bill: Bill, upToDate: Date = new Date()): { date: Date; amount: number; status: 'Paid' | 'Pending' }[] {
   const occurrences: { date: Date; amount: number; status: 'Paid' | 'Pending' }[] = [];
-  const start = bill.date ? new Date(bill.date) : null;
-  if (!start || isNaN(start.getTime())) return [];
-
   const interval = bill.recurringInterval;
-  const amount = bill.recurringAmount !== undefined && bill.recurringAmount !== null ? bill.recurringAmount : bill.amount;
+  const isRecurring = !!interval && interval !== 'one-time';
+  const rawAmt =
+    isRecurring && bill.recurringAmount !== undefined && bill.recurringAmount !== null && parseNumericAmount(bill.recurringAmount) > 0
+      ? bill.recurringAmount
+      : bill.amount !== undefined && bill.amount !== null
+      ? bill.amount
+      : bill.recurringAmount;
+  const amount = parseNumericAmount(rawAmt);
+  const status: 'Paid' | 'Pending' = bill.status === 'Pending' ? 'Pending' : 'Paid';
 
-  if (!interval || interval === 'one-time') {
-    occurrences.push({ date: start, amount, status: bill.status });
+  const start =
+    parseFinancialDate(bill.date) ||
+    parseFinancialDate((bill as any).createdAt);
+
+  if (!start) {
+    if (amount > 0) {
+      occurrences.push({ date: new Date(upToDate), amount, status });
+    }
+    return occurrences;
+  }
+
+  if (!isRecurring) {
+    occurrences.push({ date: start, amount, status });
     return occurrences;
   }
 
   let current = new Date(start);
   let safety = 0;
-  
+
   const targetEnd = new Date(upToDate);
   targetEnd.setHours(23, 59, 59, 999);
+
+  // If a recurring bill starts in the future, include its scheduled first occurrence so it isn't silently dropped
+  if (current > targetEnd) {
+    occurrences.push({ date: new Date(current), amount, status });
+    return occurrences;
+  }
 
   while (current <= targetEnd && safety < 1000) {
     safety++;
     occurrences.push({
       date: new Date(current),
-      amount: amount,
-      status: bill.status
+      amount,
+      status
     });
 
     const next = new Date(current);
@@ -549,7 +666,7 @@ export function getBillOccurrences(bill: Bill, upToDate: Date = new Date()): { d
     } else {
       break;
     }
-    
+
     if (next.getTime() <= current.getTime()) {
       break;
     }
@@ -561,8 +678,8 @@ export function getBillOccurrences(bill: Bill, upToDate: Date = new Date()): { d
 
 // Utility function to compute the next payment date of a recurring bill/expense
 export function getNextPaymentDate(startDateStr: string, interval: string): Date | null {
-  const start = new Date(startDateStr);
-  if (isNaN(start.getTime())) return null;
+  const start = parseFinancialDate(startDateStr);
+  if (!start) return null;
   if (!interval || interval === 'one-time') return null;
 
   const now = new Date();
@@ -571,7 +688,7 @@ export function getNextPaymentDate(startDateStr: string, interval: string): Date
 
   while (safety < 1000) {
     safety++;
-    
+
     if (current >= now) {
       return current;
     }
@@ -590,7 +707,7 @@ export function getNextPaymentDate(startDateStr: string, interval: string): Date
     } else {
       break;
     }
-    
+
     if (next.getTime() <= current.getTime()) {
       break;
     }

@@ -42,7 +42,7 @@ import {
 } from 'lucide-react';
 
 import { isDemoPropertyItem } from '../utils/demoProperty';
-import { checkIsPaidPremiumActive, getTrialStatus } from '../utils/tenantHelpers';
+import { checkIsPaidPremiumActive, getTrialStatus, getPropertyNetIncome, deduplicateTenants } from '../utils/tenantHelpers';
 import { useSevenDaysTrial } from '../lib/remoteConfig';
 
 interface Property {
@@ -66,184 +66,8 @@ interface Property {
   [key: string]: any;
 }
 
-// --- Helper to calculate tenant payments ---
-function getTenantPaymentsLocal(tenant: any): { date: Date; amount: number }[] {
-  const amount = parseFloat(tenant.amount) || 0;
-  if (amount <= 0 || !tenant.startDate) return [];
-
-  const parseDate = (dStr: string) => {
-    const parts = dStr.split('-');
-    if (parts.length === 3) {
-      const y = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      const d = parseInt(parts[2], 10);
-      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
-        return new Date(y, m - 1, d);
-      }
-    }
-    const d = new Date(dStr);
-    return isNaN(d.getTime()) ? null : d;
-  };
-
-  const start = parseDate(tenant.startDate);
-  if (!start) return [];
-
-  const payments: { date: Date; amount: number }[] = [];
-
-  if (tenant.paymentFrequency === 'Once') {
-    payments.push({ date: start, amount });
-    return payments;
-  }
-
-  const end = tenant.endDate ? parseDate(tenant.endDate) : new Date(new Date().getFullYear() + 2, 11, 31);
-  if (!end) {
-    payments.push({ date: start, amount });
-    return payments;
-  }
-
-  if (start > end) {
-    return [];
-  }
-
-  const freq = (tenant.paymentFrequency || 'Monthly').toLowerCase();
-
-  if (freq === 'weekly') {
-    let current = new Date(start);
-    let safetyCounter = 0;
-    while (current <= end && safetyCounter < 1000) {
-      safetyCounter++;
-      payments.push({ date: new Date(current), amount });
-      current.setDate(current.getDate() + 7);
-    }
-  } else if (freq === 'annual') {
-    let current = new Date(start);
-    let safetyCounter = 0;
-    while (current <= end && safetyCounter < 1000) {
-      safetyCounter++;
-      payments.push({ date: new Date(current), amount });
-      current.setFullYear(current.getFullYear() + 1);
-    }
-  } else {
-    // Default or Monthly
-    let current = new Date(start);
-    let safetyCounter = 0;
-    while (current <= end && safetyCounter < 1000) {
-      safetyCounter++;
-      payments.push({ date: new Date(current), amount });
-      
-      const nextMonth = new Date(current.getFullYear(), current.getMonth() + 1, start.getDate());
-      if (nextMonth.getDate() !== start.getDate()) {
-        const lastDayOfNextMonth = new Date(current.getFullYear(), current.getMonth() + 2, 0);
-        if (nextMonth > lastDayOfNextMonth) {
-          nextMonth.setTime(lastDayOfNextMonth.getTime());
-        }
-      }
-      current = nextMonth;
-    }
-  }
-
-  return payments;
-}
-
-// --- Helper to deduplicate tenants (ensures only 1 instance per tenant identity & booking date range) ---
-function deduplicateTenants<T extends { 
-  id?: string; 
-  propertyId?: string; 
-  firstName?: string; 
-  lastName?: string; 
-  email?: string; 
-  phone?: string; 
-  startDate?: string; 
-  endDate?: string; 
-}>(tenantsList: T[]): T[] {
-  if (!Array.isArray(tenantsList)) return [];
-
-  const seenIds = new Set<string>();
-  const seenCompositeKeys = new Set<string>();
-  const uniqueTenants: T[] = [];
-
-  for (const t of tenantsList) {
-    if (!t) continue;
-
-    const idKey = t.id ? String(t.id).trim() : null;
-    if (idKey && seenIds.has(idKey)) {
-      continue;
-    }
-
-    const propId = (t.propertyId || '').trim();
-    const fn = (t.firstName || '').trim().toLowerCase();
-    const ln = (t.lastName || '').trim().toLowerCase();
-    const email = (t.email || '').trim().toLowerCase();
-    const phone = (t.phone || '').trim().toLowerCase();
-    const start = (t.startDate || '').trim();
-    const end = (t.endDate || '').trim();
-
-    const fullName = `${fn} ${ln}`.trim();
-    const identityKey = fullName || email || phone || 'guest';
-
-    const compositeKey = `${propId}::${identityKey}::${start}::${end}`;
-
-    if (seenCompositeKeys.has(compositeKey)) {
-      continue;
-    }
-
-    if (idKey) {
-      seenIds.add(idKey);
-    }
-    seenCompositeKeys.add(compositeKey);
-    uniqueTenants.push(t);
-  }
-
-  return uniqueTenants;
-}
-
-// --- Helper to calculate property net income ---
-function getPropertyNetIncome(prop: any, tenantsList: any[]): number {
-  const propertyTenants = deduplicateTenants(tenantsList).filter(t => t.propertyId === prop.id);
-  const allPayments = propertyTenants.flatMap(tenant => {
-    const pms = getTenantPaymentsLocal(tenant);
-    if (pms.length > 0) {
-      return pms.map((p, index) => ({
-        date: p.date,
-        amount: p.amount,
-      }));
-    }
-    const rentAmount = parseFloat(String(tenant.amount || 0).replace(/,/g, '')) || 0;
-    return [{
-      date: tenant.startDate ? new Date(tenant.startDate) : new Date(),
-      amount: rentAmount,
-    }];
-  });
-
-  const rentSum = allPayments.reduce((sum, p) => sum + p.amount, 0);
-  const calendarIncomeSum = (prop.calendarEvents || []).reduce((sum: number, ev: any) => {
-    if (ev?.type === 'income' && ev?.status !== 'cancelled') {
-      const amt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
-      if (amt > 0) return sum + amt;
-    }
-    return sum;
-  }, 0);
-
-  const allPropBills = prop.bills || [];
-  const billsSum = allPropBills.reduce((sum: number, bill: any) => {
-    const amt = parseFloat(String(bill.amount || bill.recurringAmount || 0).replace(/,/g, '')) || 0;
-    return sum + amt;
-  }, 0);
-
-  let milestoneExpensesSum = 0;
-  if (prop.milestones) {
-    prop.milestones.forEach((m: any) => {
-      if (m.expenses) {
-        m.expenses.forEach((exp: any) => {
-          const amt = parseFloat(String(exp.amount || 0).replace(/,/g, '')) || 0;
-          milestoneExpensesSum += amt;
-        });
-      }
-    });
-  }
-
-  return (rentSum + calendarIncomeSum) - (billsSum + milestoneExpensesSum);
-}
+// Tenant deduplication & property net income calculations are imported from ../utils/tenantHelpers
+// to stay 100% aligned with Financials and all property phases.
 
 interface UserProfile {
   name: string;
@@ -1631,7 +1455,7 @@ export function DesktopPropertiesView({
                       : 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=600&q=80'
                   );
 
-                  const netIncome = getPropertyNetIncome(prop, tenants || []);
+                  const netIncome = getPropertyNetIncome(prop as any, (tenants || []) as any);
 
                   return (
                     <motion.div 

@@ -274,7 +274,8 @@ function AddExpenseScreen({ onNavigate, onSave, propertyId, initialBill, supplie
       reminderDate: reminderDate?.toISOString(),
       attachments: attachments,
       recurringInterval,
-      recurringAmount: recurringInterval !== 'one-time' && recurringAmount ? parseFloat(recurringAmount) : undefined
+      recurringAmount: recurringInterval !== 'one-time' && recurringAmount ? parseFloat(recurringAmount) : undefined,
+      createdAt: initialBill?.createdAt || new Date().toISOString()
     };
     
     onSave(billData);
@@ -1512,7 +1513,8 @@ function AddBillScreen({ onNavigate, onSave, propertyId, initialBill, property, 
       reminderDate: reminderDate?.toISOString(),
       attachments: attachments,
       recurringInterval,
-      recurringAmount: recurringInterval !== 'one-time' && recurringAmount ? parseFloat(recurringAmount) : undefined
+      recurringAmount: recurringInterval !== 'one-time' && recurringAmount ? parseFloat(recurringAmount) : undefined,
+      createdAt: (initialBill && !isDuplicating && initialBill.createdAt) ? initialBill.createdAt : new Date().toISOString()
     };
     
     onSave(billData);

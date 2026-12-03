@@ -176,6 +176,36 @@ export function normalizeCurrencyCode(curr?: string): string {
     return 'CNY';
   }
 
+  // Indian Rupee
+  if (c.includes('INR') || c.includes('₹')) {
+    return 'INR';
+  }
+
+  // Brazilian Real
+  if (c.includes('BRL') || c.includes('R$')) {
+    return 'BRL';
+  }
+
+  // Mexican Peso
+  if (c.includes('MXN')) {
+    return 'MXN';
+  }
+
+  // South African Rand
+  if (c.includes('ZAR')) {
+    return 'ZAR';
+  }
+
+  // UAE Dirham
+  if (c.includes('AED') || raw.includes('د.إ')) {
+    return 'AED';
+  }
+
+  // Singapore Dollar
+  if (c.includes('SGD') || c.includes('S$')) {
+    return 'SGD';
+  }
+
   // US Dollar variations
   if (
     c === '$' || 
@@ -195,7 +225,14 @@ export function normalizeCurrencyCode(curr?: string): string {
     if (inside === '₪') return 'ILS';
     if (inside === '₾') return 'GEL';
     if (inside === '£') return 'GBP';
+    if (inside === '₹') return 'INR';
     if (inside === '$') return 'USD';
+  }
+
+  // Extract leading 3-letter ISO currency code e.g. "GBP (£)"
+  const isoPrefixMatch = c.match(/^([A-Z]{3})\b/);
+  if (isoPrefixMatch && isoPrefixMatch[1]) {
+    return isoPrefixMatch[1];
   }
 
   return c;

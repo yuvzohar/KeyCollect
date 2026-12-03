@@ -76,6 +76,7 @@ export interface Property {
   files?: PropertyFile[];
   calendarEvents?: CalendarCustomItem[];
   phaseHistory?: PropertyPhaseHistory;
+  firestoreDocId?: string;
 }
 
 export interface PropertyPhaseHistory {
@@ -242,6 +243,7 @@ export interface Bill {
   phase?: 'planning' | 'work' | 'ready';
   recurringInterval?: 'one-time' | 'weekly' | 'monthly' | '3-months' | '6-months' | 'yearly';
   recurringAmount?: number;
+  createdAt?: string;
 }
 
 export interface AppDocument {
@@ -303,6 +305,8 @@ export interface Tenant {
   addToContacts: boolean;
   files?: TenantFile[];
   ownerId?: string;
+  createdAt?: string;
+  firestoreDocId?: string;
 }
 
 export interface AppImage {
@@ -340,6 +344,7 @@ export interface MilestoneExpense {
   amount: number;
   details: string;
   date: string;
+  createdAt?: string;
 }
 
 export interface MilestoneContact {
@@ -397,6 +402,7 @@ export interface UserProfile {
   calendarViewMode?: 'month' | 'week' | 'day';
   externalCalendars?: ExternalCalendarSource[];
   holidayCountries?: HolidayCountryConfig[];
+  hidePropertyCurrencyChangeAlert?: boolean;
 }
 
 export interface NavigationState {

@@ -67,7 +67,8 @@ import { BlogArticleScreen } from './BlogArticleScreen';
 import { BlogArticle } from '../data/blogData';
 import { formatToDDMMYYYY, getRecurringIntervalLabel, cleanAndParseAmount, parseCsvDate, parseCSVLine, getUniqueSuppliers, createNewSupplierFromCsv, validateAndParseCSV } from '../utils/csvHelpers';
 import { getPredefinedCategoryLabel, PREDEFINED_PROFESSIONS_LIST, getPredefinedProfessionLabel, getProfessionIcon, getPredefinedCategories } from '../utils/categoryHelpers';
-import { checkIsPremiumActive, getContactConnectedProperties, getTenantPayments, deduplicateTenants, getPropertyNetIncome, getBillOccurrences, getNextPaymentDate } from '../utils/tenantHelpers';
+import { checkIsPremiumActive, getContactConnectedProperties, getTenantPayments, getTenantPaymentOccurrences, deduplicateTenants, getPropertyNetIncome, getPropertyAllExpenseBills, getBillOccurrences, getNextPaymentDate, parseFinancialDate, parseNumericAmount } from '../utils/tenantHelpers';
+import { normalizeCurrencyCode, getCurrencySymbolFromCode, getCachedRates, fetchLiveExchangeRates } from '../services/currencyService';
 import { GOOGLE_MAPS_API_KEY, hasValidMapsKey, PROPERTY_COLORS, PropertyMarkers, PropertyMap, PreviewMap, PropertyMarker, MapSetupSplash } from './PropertyMapMarkers';
 import { AppLogo } from './AppLogo';
 import { SplashScreen } from './SplashScreen';
@@ -139,24 +140,21 @@ function StatsScreen({
 
   const [globalFilterPropertyId, setGlobalFilterPropertyId] = useState<string>('all');
 
-  const EXCHANGE_RATES: { [key: string]: number } = useMemo(() => ({
-    'USD': 1.0,
-    'ILS': 3.72,
-    'EUR': 0.92,
-    'GBP': 0.78,
-    'CAD': 1.37,
-    'AUD': 1.51,
-    'JPY': 156.5,
-    'GEL': 2.70,
-    'CHF': 0.89,
-    'CNY': 7.25,
-    'INR': 83.5,
-    'BRL': 5.24,
-    'MXN': 17.6,
-    'ZAR': 18.7,
-    'AED': 3.67,
-    'SGD': 1.35
-  }), []);
+  const [liveRates, setLiveRates] = useState<Record<string, number>>(() => getCachedRates().rates);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchLiveExchangeRates()
+      .then((res) => {
+        if (mounted && res?.rates) {
+          setLiveRates(res.rates);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
 
 
@@ -321,41 +319,43 @@ function StatsScreen({
   const targetCurrency = useMemo(() => {
     if (activeFilterPropertyId !== 'all') {
       const prop = properties.find(p => p.id === activeFilterPropertyId);
-      return prop?.currency || 'USD ($)';
+      return prop?.currency || currency || 'USD ($)';
     } else {
       if (properties.length > 0) {
         const firstCurrency = properties[0].currency || 'USD ($)';
-        const allSame = properties.every(p => (p.currency || 'USD ($)') === firstCurrency);
+        const firstCode = normalizeCurrencyCode(firstCurrency);
+        const allSame = properties.every(p => normalizeCurrencyCode(p.currency || 'USD ($)') === firstCode);
         if (allSame) {
           return firstCurrency;
         }
       }
-      return 'USD ($)';
+      return currency || 'USD ($)';
     }
-  }, [properties, activeFilterPropertyId]);
+  }, [properties, activeFilterPropertyId, currency]);
 
   const targetCurrencySymbol = useMemo(() => {
-    const match = targetCurrency.match(/\(([^)]+)\)/);
-    return match ? match[1] : '$';
+    return getCurrencySymbolFromCode(targetCurrency);
   }, [targetCurrency]);
 
   const currencySymbol = targetCurrencySymbol;
 
   const convertAmount = useCallback((amount: number, fromCurrencyStr?: string) => {
-    const fromCode = (fromCurrencyStr || 'USD ($)').split(' ')[0] || 'USD';
-    const toCode = (targetCurrency || 'USD ($)').split(' ')[0] || 'USD';
-    
-    const fromRate = EXCHANGE_RATES[fromCode] || 1.0;
-    const toRate = EXCHANGE_RATES[toCode] || 1.0;
-    
+    if (!amount || isNaN(amount)) return 0;
+    const fromCode = normalizeCurrencyCode(fromCurrencyStr || 'USD');
+    const toCode = normalizeCurrencyCode(targetCurrency || 'USD');
+    if (fromCode === toCode) return amount;
+
+    const fromRate = liveRates[fromCode] || 1.0;
+    const toRate = liveRates[toCode] || 1.0;
+
     const amountInUSD = amount / fromRate;
     return amountInUSD * toRate;
-  }, [targetCurrency, EXCHANGE_RATES]);
+  }, [targetCurrency, liveRates]);
 
   const conversionRate = useMemo(() => {
-    const code = (targetCurrency || 'USD ($)').split(' ')[0] || 'USD';
-    return EXCHANGE_RATES[code] || 1.0;
-  }, [targetCurrency, EXCHANGE_RATES]);
+    const code = normalizeCurrencyCode(targetCurrency || 'USD');
+    return liveRates[code] || 1.0;
+  }, [targetCurrency, liveRates]);
 
   useEffect(() => {
     if (initialViewRevenueDetails !== undefined && initialViewRevenueDetails !== viewRevenueDetails) {
@@ -425,7 +425,7 @@ function StatsScreen({
   ], [language]);
 
   const segmentTenants = useMemo(() => {
-    return tenants.filter(t => {
+    return deduplicateTenants(tenants).filter(t => {
       const parentProperty = properties.find(p => p.id === t.propertyId);
       if (!parentProperty) return false;
       if (parentProperty.status?.toLowerCase() !== 'ready') return false;
@@ -442,7 +442,7 @@ function StatsScreen({
 
     segmentTenants.forEach(t => {
       const parentProperty = properties.find(p => p.id === t.propertyId);
-      const amt = convertAmount(parseFloat(t.amount) || 0, parentProperty?.currency);
+      const amt = convertAmount(parseNumericAmount(t.amount), parentProperty?.currency);
       totalRevenue += amt;
     });
 
@@ -452,7 +452,7 @@ function StatsScreen({
 
     segmentTenants.forEach(t => {
       const parentProperty = properties.find(p => p.id === t.propertyId);
-      const amt = convertAmount(parseFloat(t.amount) || 0, parentProperty?.currency);
+      const amt = convertAmount(parseNumericAmount(t.amount), parentProperty?.currency);
       
       // 1. Booking Source
       const src = t.bookingSource?.trim() || (language === 'he' ? 'ישיר/אחר' : 'Direct/Other');
@@ -589,31 +589,32 @@ function StatsScreen({
   };
 
   const allBills = useMemo(() => {
-    const billsList: { bill: Bill, property: Property }[] = [];
+    const billsList: { bill: Bill, rawBill: Bill, property: Property }[] = [];
     const limitDate = timeframeDateLimit;
-    const now = new Date();
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
 
     properties.forEach(p => {
-      if (p.bills) {
-        p.bills.forEach(b => {
-          const occurrences = getBillOccurrences(b, now);
-          occurrences.forEach((occ, index) => {
-            if (limitDate && occ.date < limitDate) {
-              return;
-            }
-            billsList.push({ 
-              bill: { 
-                ...b, 
-                id: occurrences.length > 1 ? `${b.id}-occ-${index}` : b.id,
-                date: occ.date.toISOString(),
-                amount: convertAmount(occ.amount, p.currency),
-                status: occ.status
-              }, 
-              property: p 
-            });
+      const propExpenseBills = getPropertyAllExpenseBills(p);
+      propExpenseBills.forEach(b => {
+        const occurrences = getBillOccurrences(b, endOfToday);
+        occurrences.forEach((occ, index) => {
+          if (limitDate && occ.date < limitDate) {
+            return;
+          }
+          billsList.push({
+            bill: {
+              ...b,
+              id: occurrences.length > 1 ? `${b.id}-occ-${index}` : b.id,
+              date: occ.date.toISOString(),
+              amount: convertAmount(occ.amount, p.currency),
+              status: occ.status
+            },
+            rawBill: b,
+            property: p
           });
         });
-      }
+      });
     });
     return billsList;
   }, [properties, convertAmount, timeframeDateLimit]);
@@ -791,119 +792,80 @@ Managed via KeyCollect`;
     let netRevenue = 0;
     let totalExpenses = 0;
     const limitDate = timeframeDateLimit;
-    const now = new Date();
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    const uniqueTenants = deduplicateTenants(tenants);
 
-    const parseCalendarDate = (dateStr?: string): Date | null => {
-      if (!dateStr) return null;
-      const m = String(dateStr).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-      if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
-      const d = new Date(dateStr);
-      return isNaN(d.getTime()) ? null : d;
-    };
-
-    // 1. Calculate Net Revenue
-    if (timeFrame === 'all') {
-      // Calculate Net Revenue from all properties in ready phase with monthly paying tenants (original logic)
-      properties.forEach(property => {
-        if (globalFilterPropertyId !== 'all' && property.id !== globalFilterPropertyId) return;
-        if (property.status === 'ready') {
-          const propertyTenants = deduplicateTenants(tenants).filter(t => t.propertyId === property.id && t.paymentFrequency === 'Monthly');
-          propertyTenants.forEach(tenant => {
-            const amount = convertAmount(parseFloat(tenant.amount) || 0, property.currency);
-            netRevenue += amount;
-            netRevenueItems.push({
-              propertyName: property.name,
-              amount: amount,
-              description: `${tenant.firstName} ${tenant.lastName}`,
-              property: property,
-              type: 'tenant'
-            });
-          });
-        }
-        // Include Calendar Income items synced for this property
-        (property.calendarEvents || []).forEach(ev => {
-          if (ev.type === 'income' && ev.status !== 'cancelled') {
-            const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
-            if (rawAmt > 0) {
-              const amount = convertAmount(rawAmt, property.currency);
-              netRevenue += amount;
-              netRevenueItems.push({
-                propertyName: property.name,
-                amount,
-                description: ev.title || (language === 'he' ? 'הכנסה' : 'Income'),
-                property,
-                type: 'income'
-              });
-            }
-          }
-        });
-      });
-    } else {
-      // Calculate Net Revenue based on active payments during the expected timeframe period
-      properties.forEach(property => {
-        if (globalFilterPropertyId !== 'all' && property.id !== globalFilterPropertyId) return;
-        if (property.status === 'ready') {
-          const propertyTenants = deduplicateTenants(tenants).filter(t => t.propertyId === property.id);
-          propertyTenants.forEach(tenant => {
-            const payments = getTenantPayments(tenant);
-            payments.forEach(pay => {
-              if (limitDate && pay.date >= limitDate && pay.date <= now) {
-                const amount = convertAmount(pay.amount, property.currency);
-                netRevenue += amount;
-                netRevenueItems.push({
-                  propertyName: property.name,
-                  amount: amount,
-                  description: `${tenant.firstName} ${tenant.lastName} (${pay.date.toLocaleDateString()})`,
-                  property: property,
-                  type: 'tenant'
-                });
-              }
-            });
-          });
-        }
-        // Include Calendar Income items within timeframe
-        (property.calendarEvents || []).forEach(ev => {
-          if (ev.type === 'income' && ev.status !== 'cancelled') {
-            const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
-            const evDate = parseCalendarDate(ev.date);
-            if (rawAmt > 0 && evDate && (!limitDate || evDate >= limitDate)) {
-              const amount = convertAmount(rawAmt, property.currency);
-              netRevenue += amount;
-              netRevenueItems.push({
-                propertyName: property.name,
-                amount,
-                description: `${ev.title || (language === 'he' ? 'הכנסה' : 'Income')} (${evDate.toLocaleDateString()})`,
-                property,
-                type: 'income'
-              });
-            }
-          }
-        });
-      });
-    }
-
-    // 2. Calculate Total Expenses from all bills across all properties within period
+    // 1. Calculate Net Revenue across all matching properties (all payment frequencies + calendar income)
     properties.forEach(property => {
       if (globalFilterPropertyId !== 'all' && property.id !== globalFilterPropertyId) return;
-      if (property.bills) {
-        property.bills.forEach(bill => {
-          const occurrences = getBillOccurrences(bill, now);
-          occurrences.forEach((occ, index) => {
-            if (limitDate && occ.date < limitDate) {
-              return; // skip if before timeframe start
-            }
-            const amount = convertAmount(occ.amount, property.currency);
-            totalExpenses += amount;
-            expenseItems.push({
-              propertyName: property.name,
-              amount: amount,
-              description: occurrences.length > 1 ? `${bill.name} (Occurrence ${index + 1})` : bill.name,
-              property: property,
-              type: 'bill'
-            });
+
+      const propertyTenants = uniqueTenants.filter(t => t.propertyId === property.id);
+      propertyTenants.forEach(tenant => {
+        const payments = getTenantPaymentOccurrences(tenant);
+        payments.forEach(pay => {
+          if (timeFrame !== 'all') {
+            if (limitDate && pay.date < limitDate) return;
+            if (pay.date > endOfToday) return;
+          }
+          const amount = convertAmount(pay.amount, property.currency);
+          if (amount <= 0) return;
+          netRevenue += amount;
+          netRevenueItems.push({
+            propertyName: property.name,
+            amount,
+            description: `${tenant.firstName} ${tenant.lastName}${pay.date ? ` (${pay.date.toLocaleDateString()})` : ''}`.trim(),
+            property,
+            type: 'tenant'
           });
         });
-      }
+      });
+
+      // Include Calendar Income items synced for this property
+      (property.calendarEvents || []).forEach(ev => {
+        if (ev.type === 'income' && ev.status !== 'cancelled') {
+          const rawAmt = parseNumericAmount(ev.amount);
+          if (rawAmt <= 0) return;
+          const evDate = parseFinancialDate(ev.date);
+          if (timeFrame !== 'all' && limitDate) {
+            if (!evDate || evDate < limitDate) return;
+          }
+          const amount = convertAmount(rawAmt, property.currency);
+          netRevenue += amount;
+          netRevenueItems.push({
+            propertyName: property.name,
+            amount,
+            description: evDate
+              ? `${ev.title || (language === 'he' ? 'הכנסה' : 'Income')} (${evDate.toLocaleDateString()})`
+              : (ev.title || (language === 'he' ? 'הכנסה' : 'Income')),
+            property,
+            type: 'income'
+          });
+        }
+      });
+    });
+
+    // 2. Calculate Total Expenses from ALL bills + ALL milestone expenses across ALL phases (PLAN, WORK, READY)
+    properties.forEach(property => {
+      if (globalFilterPropertyId !== 'all' && property.id !== globalFilterPropertyId) return;
+      const allPropExpenses = getPropertyAllExpenseBills(property);
+      allPropExpenses.forEach(bill => {
+        const occurrences = getBillOccurrences(bill, endOfToday);
+        occurrences.forEach((occ, index) => {
+          if (limitDate && occ.date < limitDate) {
+            return; // skip if before timeframe start
+          }
+          const amount = convertAmount(occ.amount, property.currency);
+          totalExpenses += amount;
+          expenseItems.push({
+            propertyName: property.name,
+            amount,
+            description: occurrences.length > 1 ? `${bill.name} (Occurrence ${index + 1})` : bill.name,
+            property,
+            type: 'bill'
+          });
+        });
+      });
     });
 
     const netIncome = netRevenue - totalExpenses;
@@ -921,35 +883,26 @@ Managed via KeyCollect`;
     const monthlyData = last6Months.map(m => {
       const currentMonthYear = m.year * 12 + m.month;
 
-      let income = tenants.reduce((acc, t) => {
-        const prop = properties.find(p => p.id === t.propertyId);
-        if (!prop || prop.status !== 'ready') return acc;
-        if (globalFilterPropertyId !== 'all' && prop.id !== globalFilterPropertyId) return acc;
-
-        const startDate = new Date(t.startDate);
-        const startMonthYear = startDate.getFullYear() * 12 + startDate.getMonth();
-        
-        if (startMonthYear <= currentMonthYear) {
-           if (t.endDate) {
-             const endDate = new Date(t.endDate);
-             const endMonthYear = endDate.getFullYear() * 12 + endDate.getMonth();
-             if (endMonthYear >= currentMonthYear) {
-                return acc + convertAmount(parseFloat(t.amount) || 0, prop.currency);
-             }
-           } else {
-             return acc + convertAmount(parseFloat(t.amount) || 0, prop.currency);
-           }
-        }
-        return acc;
-      }, 0);
-
-      // Include Calendar Income items recorded in this month
+      let income = 0;
       properties.forEach(p => {
         if (globalFilterPropertyId !== 'all' && p.id !== globalFilterPropertyId) return;
+
+        // Tenant payment occurrences falling in this calendar month
+        const propTenants = uniqueTenants.filter(t => t.propertyId === p.id);
+        propTenants.forEach(t => {
+          const payments = getTenantPaymentOccurrences(t);
+          payments.forEach(pay => {
+            if ((pay.date.getFullYear() * 12 + pay.date.getMonth()) === currentMonthYear) {
+              income += convertAmount(pay.amount, p.currency);
+            }
+          });
+        });
+
+        // Calendar Income items recorded in this month
         (p.calendarEvents || []).forEach(ev => {
           if (ev.type === 'income' && ev.status !== 'cancelled') {
-            const evDate = parseCalendarDate(ev.date);
-            const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+            const evDate = parseFinancialDate(ev.date);
+            const rawAmt = parseNumericAmount(ev.amount);
             if (evDate && rawAmt > 0 && (evDate.getFullYear() * 12 + evDate.getMonth()) === currentMonthYear) {
               income += convertAmount(rawAmt, p.currency);
             }
@@ -960,27 +913,27 @@ Managed via KeyCollect`;
       let expenses = 0;
       properties.forEach(p => {
         if (globalFilterPropertyId !== 'all' && p.id !== globalFilterPropertyId) return;
-        if (p.bills) {
-          p.bills.forEach(b => {
-             const occurrences = getBillOccurrences(b, new Date());
-             occurrences.forEach(occ => {
-               const billDate = occ.date;
-               const billMonthYear = billDate.getFullYear() * 12 + billDate.getMonth();
-               if (billMonthYear === currentMonthYear) {
-                 expenses += convertAmount(occ.amount, p.currency);
-               }
-             });
+        const allPropExpenses = getPropertyAllExpenseBills(p);
+        allPropExpenses.forEach(b => {
+          const occurrences = getBillOccurrences(b, endOfToday);
+          occurrences.forEach(occ => {
+            const billDate = occ.date;
+            const billMonthYear = billDate.getFullYear() * 12 + billDate.getMonth();
+            if (billMonthYear === currentMonthYear) {
+              expenses += convertAmount(occ.amount, p.currency);
+            }
           });
-        }
+        });
       });
 
       return {
         name: m.label,
+        month: m.label,
         income,
         expenses
       };
     });
-    
+
     return {
       netRevenue,
       totalExpenses,
@@ -989,7 +942,7 @@ Managed via KeyCollect`;
       expenseItems,
       monthlyData
     };
-  }, [properties, tenants, convertAmount, timeframeDateLimit, timeFrame, globalFilterPropertyId]);
+  }, [properties, tenants, convertAmount, timeframeDateLimit, timeFrame, globalFilterPropertyId, language]);
 
   const computedStats = useMemo(() => {
     const filteredProps = globalFilterPropertyId === 'all' 
@@ -1041,8 +994,8 @@ Managed via KeyCollect`;
       : properties.filter(p => p.id === globalFilterPropertyId);
     
     const filteredTenants = globalFilterPropertyId === 'all'
-      ? tenants
-      : tenants.filter(t => t.propertyId === globalFilterPropertyId);
+      ? deduplicateTenants(tenants)
+      : deduplicateTenants(tenants).filter(t => t.propertyId === globalFilterPropertyId);
 
     if (filteredProps.length === 0) return { name: language === 'he' ? 'אין מגזרים פעילים' : 'No Active Sectors', count: 0, percentage: 0 };
     
@@ -1059,20 +1012,19 @@ Managed via KeyCollect`;
       
       sectors[capitalizedType].totalCount += 1;
       
-      const hasTenant = filteredTenants.some(t => t.propertyId === p.id);
-      if (hasTenant) {
+      const pTenants = filteredTenants.filter(t => t.propertyId === p.id);
+      if (pTenants.length > 0) {
         sectors[capitalizedType].occupiedCount += 1;
       }
       
-      if (p.status === 'ready') {
-        const pTenants = filteredTenants.filter(t => t.propertyId === p.id && t.paymentFrequency === 'Monthly');
-        pTenants.forEach(t => {
-          sectors[capitalizedType].revenue += convertAmount(parseFloat(t.amount) || 0, p.currency);
-        });
-      }
+      pTenants.forEach(t => {
+        const payments = getTenantPaymentOccurrences(t);
+        const totalTenantRev = payments.reduce((sum, pay) => sum + pay.amount, 0);
+        sectors[capitalizedType].revenue += convertAmount(totalTenantRev, p.currency);
+      });
       (p.calendarEvents || []).forEach(ev => {
         if (ev.type === 'income' && ev.status !== 'cancelled') {
-          const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
+          const rawAmt = parseNumericAmount(ev.amount);
           if (rawAmt > 0) {
             sectors[capitalizedType].revenue += convertAmount(rawAmt, p.currency);
           }
@@ -1120,7 +1072,7 @@ Managed via KeyCollect`;
       itemId: string
     }[] = [];
     
-    tenants.forEach(t => {
+    deduplicateTenants(tenants).forEach(t => {
       if (globalFilterPropertyId !== 'all' && t.propertyId !== globalFilterPropertyId) return;
       const prop = properties.find(p => p.id === t.propertyId);
       if (!prop) return;
@@ -1129,7 +1081,7 @@ Managed via KeyCollect`;
         type: 'tenant',
         title: language === 'he' ? `נחתם חוזה שכירות: ${t.firstName} ${t.lastName}` : `Lease Signed: ${t.firstName} ${t.lastName}`,
         subtitle: `${language === 'he' ? 'נכס' : 'Unit'}: ${prop.name || 'Property'}`,
-        amount: `+${currencySymbol}${convertAmount(parseFloat(t.amount || '0'), prop.currency).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        amount: `+${currencySymbol}${convertAmount(parseNumericAmount(t.amount), prop.currency).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         amountColor: 'text-[#2ece72]',
         time: language === 'he' ? 'חדש' : 'NEW',
         rawDate: t.startDate || '',
@@ -1140,28 +1092,52 @@ Managed via KeyCollect`;
 
     properties.forEach(p => {
       if (globalFilterPropertyId !== 'all' && p.id !== globalFilterPropertyId) return;
-      if (p.bills) {
-        p.bills.forEach(b => {
-          list.push({
-            id: `activity-bill-${b.id}`,
-            type: 'bill',
-            title: b.name,
-            subtitle: `${language === 'he' ? 'נכס משוייך' : 'Property'}: ${p.name}`,
-            amount: `-${currencySymbol}${convertAmount(b.amount, p.currency).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            amountColor: b.status === 'Paid' ? 'text-[#849284]' : 'text-[#ffb961]',
-            time: language === 'he' ? 'נרשם' : 'RECORDED',
-            rawDate: b.date || '',
-            property: p,
-            itemId: b.id
-          });
+
+      // Include calendar income items
+      (p.calendarEvents || []).forEach(ev => {
+        if (ev.type === 'income' && ev.status !== 'cancelled') {
+          const rawAmt = parseNumericAmount(ev.amount);
+          if (rawAmt > 0) {
+            list.push({
+              id: `activity-income-${ev.id}`,
+              type: 'tenant',
+              title: ev.title || (language === 'he' ? 'הכנסה' : 'Income'),
+              subtitle: `${language === 'he' ? 'נכס משוייך' : 'Property'}: ${p.name}`,
+              amount: `+${currencySymbol}${convertAmount(rawAmt, p.currency).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              amountColor: 'text-[#2ece72]',
+              time: language === 'he' ? 'הכנסה' : 'INCOME',
+              rawDate: ev.date || '',
+              property: p,
+              itemId: ev.id
+            });
+          }
+        }
+      });
+
+      // Include ALL bills + ALL milestone expenses across ALL phases
+      const allPropExpenses = getPropertyAllExpenseBills(p);
+      allPropExpenses.forEach(b => {
+        list.push({
+          id: `activity-bill-${b.id}`,
+          type: 'bill',
+          title: b.name,
+          subtitle: `${language === 'he' ? 'נכס משוייך' : 'Property'}: ${p.name}`,
+          amount: `-${currencySymbol}${convertAmount(b.amount, p.currency).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+          amountColor: b.status === 'Paid' ? 'text-[#849284]' : 'text-[#ffb961]',
+          time: language === 'he' ? 'נרשם' : 'RECORDED',
+          rawDate: b.date || '',
+          property: p,
+          itemId: b.id
         });
-      }
+      });
     });
 
     // Sort by rawDate descending so newer ones are on top, fallback to ID sorting
     return list.sort((a, b) => {
-      if (a.rawDate && b.rawDate) {
-        return new Date(b.rawDate).getTime() - new Date(a.rawDate).getTime();
+      const timeA = parseFinancialDate(a.rawDate)?.getTime() || 0;
+      const timeB = parseFinancialDate(b.rawDate)?.getTime() || 0;
+      if (timeA !== timeB) {
+        return timeB - timeA;
       }
       return b.id.localeCompare(a.id);
     });
@@ -1217,40 +1193,55 @@ Managed via KeyCollect`;
 
   const filteredRevenueItems = useMemo(() => {
     const list: { tenant: Tenant, property: Property }[] = [];
+    const limitDate = timeframeDateLimit;
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    const uniqueTenants = deduplicateTenants(tenants);
+
     properties.forEach(p => {
-      if (p.status === 'ready') {
-        const pTenants = tenants.filter(t => t.propertyId === p.id);
-        pTenants.forEach(t => {
-          const convertedTenant = { ...t, amount: String(convertAmount(parseFloat(t.amount) || 0, p.currency)) };
-          list.push({ tenant: convertedTenant, property: p });
+      const pTenants = uniqueTenants.filter(t => t.propertyId === p.id);
+      pTenants.forEach(t => {
+        const payments = getTenantPaymentOccurrences(t).filter(pay => {
+          if (timeFrame === 'all') return true;
+          if (limitDate && pay.date < limitDate) return false;
+          if (pay.date > endOfToday) return false;
+          return true;
         });
-      }
+        const periodTotal = payments.reduce((sum, pay) => sum + pay.amount, 0);
+        if (periodTotal <= 0 && timeFrame !== 'all') return;
+        const convertedTenant = { ...t, amount: String(convertAmount(periodTotal, p.currency)) };
+        list.push({ tenant: convertedTenant, property: p });
+      });
+
       (p.calendarEvents || []).forEach(ev => {
         if (ev.type === 'income' && ev.status !== 'cancelled') {
-          const rawAmt = parseFloat(String(ev.amount || 0).replace(/,/g, '')) || 0;
-          if (rawAmt > 0) {
-            const syntheticIncomeTenant: Tenant = {
-              id: `cal-income-${ev.id}`,
-              propertyId: p.id,
-              firstName: ev.title || 'Income',
-              lastName: '',
-              email: '',
-              phone: '',
-              address: p.address || '',
-              notes: ev.notes || '',
-              title: ev.title || 'Income',
-              startDate: ev.date || '',
-              endDate: ev.endDate || ev.date || '',
-              bookingSource: 'Calendar Income',
-              paymentFrequency: 'Once',
-              recurringDate: ev.date || '',
-              amount: String(convertAmount(rawAmt, p.currency)),
-              paymentMethod: 'Bank',
-              image: null,
-              addToContacts: false,
-            };
-            list.push({ tenant: syntheticIncomeTenant, property: p });
+          const rawAmt = parseNumericAmount(ev.amount);
+          if (rawAmt <= 0) return;
+          const evDate = parseFinancialDate(ev.date);
+          if (timeFrame !== 'all' && limitDate) {
+            if (!evDate || evDate < limitDate) return;
           }
+          const syntheticIncomeTenant: Tenant = {
+            id: `cal-income-${ev.id}`,
+            propertyId: p.id,
+            firstName: ev.title || 'Income',
+            lastName: '',
+            email: '',
+            phone: '',
+            address: p.address || '',
+            notes: ev.notes || '',
+            title: ev.title || 'Income',
+            startDate: ev.date || '',
+            endDate: ev.endDate || ev.date || '',
+            bookingSource: 'Calendar Income',
+            paymentFrequency: 'Once',
+            recurringDate: ev.date || '',
+            amount: String(convertAmount(rawAmt, p.currency)),
+            paymentMethod: 'Bank',
+            image: null,
+            addToContacts: false,
+          };
+          list.push({ tenant: syntheticIncomeTenant, property: p });
         }
       });
     });
@@ -1272,7 +1263,7 @@ Managed via KeyCollect`;
     }
 
     return result;
-  }, [properties, tenants, revFilterPropertyId, revSearchQuery, convertAmount]);
+  }, [properties, tenants, revFilterPropertyId, revSearchQuery, convertAmount, timeFrame, timeframeDateLimit]);
 
   const shareRevenueSummary = () => {
     const totalRev = filteredRevenueItems.reduce((acc, item) => acc + (parseFloat(item.tenant.amount) || 0), 0);
@@ -1999,7 +1990,7 @@ Managed via KeyCollect`;
                         key={`dt-bill-${item.bill.id}-${idx}`} 
                         onClick={() => {
                           onSelectProperty(item.property);
-                          onEditBill(item.bill);
+                          onEditBill(item.rawBill);
                         }}
                         className="hover:bg-[#1a211b]/30 cursor-pointer active:bg-[#1a211b]/60 transition-colors group"
                       >
@@ -2056,7 +2047,7 @@ Managed via KeyCollect`;
                     key={`mob-bill-${item.bill.id}-${idx}`}
                     onClick={() => {
                       onSelectProperty(item.property);
-                      onEditBill(item.bill);
+                      onEditBill(item.rawBill);
                     }}
                     className="p-4 bg-[#121a14]/65 active:bg-[#1a211b]/80 space-y-3 cursor-pointer"
                   >
@@ -2472,7 +2463,10 @@ Managed via KeyCollect`;
             </button>
             
             <button 
-              onClick={() => setViewExpensesDetails(true)}
+              onClick={() => {
+                setFilterPropertyId(globalFilterPropertyId);
+                setViewExpensesDetails(true);
+              }}
               className="p-5 rounded-xl border border-[#3d4a3e]/30 bg-[#1a211b] hover:bg-[#1f2920] hover:border-[#ffb961]/40 transition-all text-left cursor-pointer active:scale-[0.98]"
             >
               <div className="w-8 h-8 flex items-center justify-center bg-[#ffb961]/10 rounded-lg mb-4">
@@ -2922,7 +2916,10 @@ Managed via KeyCollect`;
 
           {/* CARD 2: NET REVENUE */}
           <button 
-            onClick={() => setViewRevenueDetails(true)}
+            onClick={() => {
+              setRevFilterPropertyId(globalFilterPropertyId);
+              setViewRevenueDetails(true);
+            }}
             className={`p-8 ${isLight ? 'bg-white border-[#d1dbd2]' : 'bg-[#111812] border-[#2ece72]/30 hover:border-[#2ece72]/50'} border rounded-2xl min-h-[170px] flex flex-col justify-between text-left transition-all active:scale-[0.98] cursor-pointer group w-full`}
           >
             <div className="flex justify-between items-start w-full">
@@ -2946,7 +2943,10 @@ Managed via KeyCollect`;
 
           {/* CARD 3: TOTAL EXPENSES (Interactive Button) */}
           <button 
-            onClick={() => setViewExpensesDetails(true)}
+            onClick={() => {
+              setFilterPropertyId(globalFilterPropertyId);
+              setViewExpensesDetails(true);
+            }}
             className={`p-8 ${isLight ? 'bg-white border-[#d1dbd2]' : 'bg-[#111812] border-[#2ece72]/30 hover:border-[#ffb961]/40'} border rounded-2xl min-h-[170px] flex flex-col justify-between text-left transition-all active:scale-[0.98] cursor-pointer group w-full`}
           >
             <div className="flex justify-between items-start w-full">

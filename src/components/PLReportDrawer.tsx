@@ -9,6 +9,19 @@ import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { logAnalyticsEvent } from '../lib/firebase';
 import { useLanguage } from '../lib/LanguageContext';
+import {
+  deduplicateTenants,
+  getPropertyAllExpenseBills,
+  getBillOccurrences,
+  getTenantPaymentOccurrences,
+  parseFinancialDate,
+  parseNumericAmount,
+} from '../utils/tenantHelpers';
+import {
+  convertCurrencyAmount,
+  getCurrencySymbolFromCode,
+  normalizeCurrencyCode,
+} from '../services/currencyService';
 
 export interface Property {
   id: string;
@@ -19,6 +32,7 @@ export interface Property {
   image: string | null;
   currency?: string;
   bills?: any[];
+  milestones?: any[];
   calendarEvents?: any[];
 }
 
@@ -728,7 +742,7 @@ export function PLReportDrawer({
   const t = TRANSLATIONS[reportLang] || TRANSLATIONS.en;
   const isRTL = t.dir === 'rtl';
 
-  // Available fiscal years from bills & tenant dates
+  // Available fiscal years from bills, milestone expenses, calendar income & tenant dates
   const availableYears = useMemo(() => {
     const years = new Set<number>();
     const currentYear = new Date().getFullYear();
@@ -736,19 +750,21 @@ export function PLReportDrawer({
     years.add(currentYear - 1);
 
     properties.forEach(p => {
-      (p.bills || []).forEach(b => {
-        if (b.date) {
-          const y = new Date(b.date).getFullYear();
-          if (!isNaN(y)) years.add(y);
-        }
+      getPropertyAllExpenseBills(p as any).forEach(b => {
+        const d = parseFinancialDate(b.date);
+        if (d) years.add(d.getFullYear());
+      });
+      (p.calendarEvents || []).forEach(ev => {
+        const d = parseFinancialDate(ev?.date);
+        if (d) years.add(d.getFullYear());
       });
     });
 
-    tenants.forEach(tn => {
-      if (tn.startDate) {
-        const y = new Date(tn.startDate).getFullYear();
-        if (!isNaN(y)) years.add(y);
-      }
+    deduplicateTenants(tenants).forEach(tn => {
+      const start = parseFinancialDate(tn.startDate);
+      if (start) years.add(start.getFullYear());
+      const end = parseFinancialDate(tn.endDate);
+      if (end) years.add(end.getFullYear());
     });
 
     return Array.from(years).sort((a, b) => b - a);
@@ -821,10 +837,24 @@ export function PLReportDrawer({
     return map[upper] || trimmed;
   };
 
-  const currencySymbol = useMemo(() => {
-    const targetProp = properties.find(p => selectedPropertyIds.includes(p.id)) || properties[0];
-    return getCleanCurrencySymbol(targetProp?.currency);
+  const targetCurrencyStr = useMemo(() => {
+    const selectedProps = properties.filter(p => selectedPropertyIds.includes(p.id));
+    if (selectedProps.length === 1) {
+      return selectedProps[0].currency || 'USD ($)';
+    }
+    if (selectedProps.length > 1) {
+      const firstCode = normalizeCurrencyCode(selectedProps[0].currency || 'USD');
+      if (selectedProps.every(p => normalizeCurrencyCode(p.currency || 'USD') === firstCode)) {
+        return selectedProps[0].currency || 'USD ($)';
+      }
+    }
+    const targetProp = selectedProps[0] || properties[0];
+    return targetProp?.currency || 'USD ($)';
   }, [properties, selectedPropertyIds]);
+
+  const currencySymbol = useMemo(() => {
+    return getCurrencySymbolFromCode(targetCurrencyStr);
+  }, [targetCurrencyStr]);
 
   const formatMoney = (amount: number) => {
     const formatted = Math.abs(amount).toLocaleString('en-US', {
@@ -846,6 +876,21 @@ export function PLReportDrawer({
   // Compile full real financial metrics for all 15 sections
   const financialData = useMemo(() => {
     const filteredProps = properties.filter(p => selectedPropertyIds.includes(p.id));
+    const uniqueTenants = deduplicateTenants(tenants);
+    const hasYearFilter = selectedYears.length > 0;
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+
+    const convertForReport = (amt: number, fromCurr?: string) => {
+      if (!amt || isNaN(amt)) return 0;
+      return convertCurrencyAmount(amt, fromCurr || 'USD', targetCurrencyStr).convertedAmount;
+    };
+
+    const matchesSelectedYear = (d: Date | null): boolean => {
+      if (!hasYearFilter) return true;
+      if (!d) return true;
+      return selectedYears.includes(d.getFullYear());
+    };
 
     let totalRent = 0;
     let otherPropertyIncome = 0;
@@ -895,28 +940,27 @@ export function PLReportDrawer({
     filteredProps.forEach(prop => {
       let propIncome = 0;
       let propExpenses = 0;
-      const propTenants = tenants.filter(tn => tn.propertyId === prop.id);
+      const propTenants = uniqueTenants.filter(tn => tn.propertyId === prop.id);
       const totalUnits = Math.max(1, propTenants.length);
       let occupied = 0;
 
       propTenants.forEach(tn => {
-        const amt = parseFloat(tn.amount) || 0;
-        if (amt > 0) {
+        const payments = getTenantPaymentOccurrences(tn as any).filter(pay => matchesSelectedYear(pay.date));
+        const periodRentRaw = payments.reduce((sum, pay) => sum + pay.amount, 0);
+        const periodRent = convertForReport(periodRentRaw, prop.currency);
+        if (periodRent > 0) {
           occupied += 1;
-          const months = 12;
-          const annualRent = amt * (tn.paymentFrequency === 'Monthly' ? months : tn.paymentFrequency === 'Weekly' ? 52 : 1);
-          
-          totalRent += annualRent;
-          propIncome += annualRent;
+          totalRent += periodRent;
+          propIncome += periodRent;
 
-          const collected = annualRent * 0.96; // 96% collection on verified records
-          const outstanding = annualRent - collected;
+          const collected = periodRent;
+          const outstanding = 0;
 
           tenantSummaryRows.push({
             propertyName: prop.name,
             tenantName: `${tn.firstName} ${tn.lastName}`.trim() || 'Active Resident',
-            leasePeriod: `${tn.startDate || '2026-01-01'} → ${tn.endDate || '2026-12-31'}`,
-            contractRent: annualRent,
+            leasePeriod: `${tn.startDate || '—'} → ${tn.endDate || 'Ongoing'}`,
+            contractRent: periodRent,
             collected,
             outstanding,
             paymentFreq: tn.paymentFrequency || 'Monthly'
@@ -927,7 +971,9 @@ export function PLReportDrawer({
       // Include Calendar Income items synced for this property
       (prop.calendarEvents || []).forEach(ev => {
         if (ev.type === 'income' && ev.status !== 'cancelled') {
-          const incAmt = Number(ev.amount) || 0;
+          const evDate = parseFinancialDate(ev.date);
+          if (!matchesSelectedYear(evDate)) return;
+          const incAmt = convertForReport(parseNumericAmount(ev.amount), prop.currency);
           if (incAmt > 0) {
             otherPropertyIncome += incAmt;
             propIncome += incAmt;
@@ -935,45 +981,51 @@ export function PLReportDrawer({
         }
       });
 
-      (prop.bills || []).forEach(bill => {
-        const bAmt = Number(bill.amount) || 0;
-        if (bAmt <= 0) return;
+      // Include ALL direct bills AND ALL milestone expenses across ALL phases (PLAN, WORK, READY)
+      const allPropExpenses = getPropertyAllExpenseBills(prop as any);
+      allPropExpenses.forEach(bill => {
+        const occurrences = getBillOccurrences(bill, endOfToday).filter(occ => matchesSelectedYear(occ.date));
+        occurrences.forEach(occ => {
+          const bAmt = convertForReport(occ.amount, prop.currency);
+          if (bAmt <= 0) return;
 
-        const cat = (bill.category || '').toLowerCase();
-        const name = (bill.name || '').toLowerCase();
+          const cat = (bill.category || '').toLowerCase();
+          const name = (bill.name || '').toLowerCase();
 
-        if (cat.includes('capex') || cat.includes('renovation') || name.includes('renovation') || name.includes('hvac replacement') || name.includes('roof')) {
-          capexTotal += bAmt;
-          capexItems.push({
-            property: prop.name,
-            desc: bill.name || 'Capital Improvement',
-            amount: bAmt,
-            date: bill.date || '2026-01-15'
-          });
-        } else if (cat.includes('management') || cat.includes('legal') || cat.includes('accounting') || cat.includes('software')) {
-          mgmtExpenses += bAmt;
-          propExpenses += bAmt;
-        } else if (cat.includes('utility') || cat.includes('electricity') || cat.includes('water') || cat.includes('tax') || cat.includes('arnona') || cat.includes('hoa') || cat.includes('insurance')) {
-          propCosts += bAmt;
-          propExpenses += bAmt;
-        } else if (cat.includes('listing') || cat.includes('screening') || cat.includes('tenant')) {
-          tenantCosts += bAmt;
-          propExpenses += bAmt;
-        } else if (cat.includes('mortgage') || cat.includes('interest')) {
-          mortgageInterest += bAmt;
-        } else {
-          maintExpenses += bAmt;
-          propExpenses += bAmt;
-        }
+          if (cat.includes('capex') || cat.includes('renovation') || name.includes('renovation') || name.includes('hvac replacement') || name.includes('roof')) {
+            capexTotal += bAmt;
+            propExpenses += bAmt;
+            capexItems.push({
+              property: prop.name,
+              desc: bill.name || 'Capital Improvement',
+              amount: bAmt,
+              date: occ.date.toISOString().split('T')[0]
+            });
+          } else if (cat.includes('management') || cat.includes('legal') || cat.includes('accounting') || cat.includes('software')) {
+            mgmtExpenses += bAmt;
+            propExpenses += bAmt;
+          } else if (cat.includes('utility') || cat.includes('electricity') || cat.includes('water') || cat.includes('tax') || cat.includes('arnona') || cat.includes('hoa') || cat.includes('insurance')) {
+            propCosts += bAmt;
+            propExpenses += bAmt;
+          } else if (cat.includes('listing') || cat.includes('screening') || cat.includes('tenant')) {
+            tenantCosts += bAmt;
+            propExpenses += bAmt;
+          } else if (cat.includes('mortgage') || cat.includes('interest')) {
+            mortgageInterest += bAmt;
+          } else {
+            maintExpenses += bAmt;
+            propExpenses += bAmt;
+          }
 
-        if (bill.status === 'Pending' || bill.status === 'Unpaid') {
-          accountsPayable.push({
-            party: `${prop.name} — ${bill.name || 'Vendor'}`,
-            desc: bill.category || 'Maintenance Bill',
-            amount: bAmt,
-            status: 'Pending Verification'
-          });
-        }
+          if (occ.status === 'Pending' || (bill.status as string) === 'Unpaid') {
+            accountsPayable.push({
+              party: `${prop.name} — ${bill.name || 'Vendor'}`,
+              desc: bill.category || 'Maintenance Bill',
+              amount: bAmt,
+              status: 'Pending Verification'
+            });
+          }
+        });
       });
 
       const propNOI = propIncome - propExpenses;
@@ -993,10 +1045,10 @@ export function PLReportDrawer({
     });
 
     const totalOperatingExpenses = maintExpenses + propCosts + tenantCosts;
-    const totalExpenses = totalOperatingExpenses + mgmtExpenses;
+    const totalExpenses = totalOperatingExpenses + mgmtExpenses + capexTotal;
     const totalOperatingIncome = totalRent + otherPropertyIncome;
     const noi = totalOperatingIncome - totalOperatingExpenses;
-    const netProfitBeforeTax = noi - mgmtExpenses - mortgageInterest;
+    const netProfitBeforeTax = noi - mgmtExpenses - mortgageInterest - capexTotal;
     const estimatedTax = Math.max(0, netProfitBeforeTax * 0.15); // Standard 15% estimated property income tax
     const netProfit = netProfitBeforeTax - estimatedTax;
 
@@ -1032,7 +1084,7 @@ export function PLReportDrawer({
       avgMonthlyRent,
       noiMarginPercent
     };
-  }, [properties, tenants, selectedPropertyIds, selectedYears]);
+  }, [properties, tenants, selectedPropertyIds, selectedYears, targetCurrencyStr]);
 
   const handlePrint = () => {
     window.print();

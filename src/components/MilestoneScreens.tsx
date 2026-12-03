@@ -1539,7 +1539,8 @@ function AddMilestoneScreen({ onNavigate, onSave, initialMilestone, globalContac
                         name: newExpenseName,
                         amount: parseFloat(newExpenseAmount),
                         details: newExpenseDetails,
-                        date: newExpenseDate.toLocaleDateString()
+                        date: newExpenseDate.toLocaleDateString(),
+                        createdAt: new Date().toISOString()
                       };
                       setExpenses(prev => [...prev, expense]);
                       setNewExpenseName('');

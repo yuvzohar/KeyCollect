@@ -22,6 +22,7 @@ import { ContractPdfViewer } from './components/ContractPdfViewer';
 import { GoogleMailNotificationBanner } from './components/GoogleMailNotificationBanner';
 import { GoogleMailPaymentActionModal } from './components/GoogleMailPaymentActionModal';
 import { googleMailMcpService, DetectedEmail, GMAIL_MCP_EVENT } from './services/googleMailMcpService';
+import { convertPropertyHistoricalFinancials } from './services/propertyCurrencyMigrationService';
 import { APP_VERSION } from './version';
 /**
  * @license
@@ -1376,7 +1377,12 @@ function AppWrapper() {
       if (!active) return;
       const list: Property[] = [];
       snapshot.forEach(docSnap => {
-        list.push(docSnap.data() as Property);
+        const data = docSnap.data() as Property;
+        list.push({
+          ...data,
+          id: data.id || docSnap.id,
+          firestoreDocId: docSnap.id,
+        });
       });
       // Safety filter: ensure properties strictly belong to this exact userId and are not mock items
       let genuineProps = list.filter(p => !isSampleMockProperty(p) && (p.ownerId === userId || (!p.ownerId && (p as any).userId === userId)));
@@ -1486,7 +1492,12 @@ function AppWrapper() {
       if (!active) return;
       const list: Tenant[] = [];
       snapshot.forEach(docSnap => {
-        list.push(docSnap.data() as Tenant);
+        const data = docSnap.data() as Tenant;
+        list.push({
+          ...data,
+          id: data.id || docSnap.id,
+          firestoreDocId: docSnap.id,
+        });
       });
       const genuineTenants = list.filter(t => !isSampleMockProperty(t) && t.ownerId === userId);
       console.log(`[SaaS Real-time Sync] Real tenants updated (${genuineTenants.length} item(s))`);
@@ -1735,6 +1746,7 @@ function AppWrapper() {
             holidayCountries: Array.isArray(cloudProfile.holidayCountries)
               ? cloudProfile.holidayCountries
               : loadLocalHolidayCountries(targetEmail),
+            hidePropertyCurrencyChangeAlert: Boolean(cloudProfile.hidePropertyCurrencyChangeAlert),
           };
           setUserProfile(mergedProfile);
           
@@ -2718,21 +2730,46 @@ function AppWrapper() {
     navigate('dashboard', 'push');
   };
 
-  const onSaveProperty = (prop: Property, bypassNavigation = false, silent = false) => {
+  const navigateToPropertiesInventory = () => {
+    setViewPhase(null);
+    setViewStatsRevenueDetails(false);
+    setScrollStatsToBottom(false);
+    setEditingProperty(null);
+    setScreenHistory(['dashboard', 'manager']);
+    setNav({
+      currentScreen: 'manager',
+      lastScreen: nav.currentScreen,
+      direction: 'push_back',
+    });
+    try {
+      if (window.location.pathname === '/guides' || window.location.pathname === '/blogs') {
+        window.history.pushState({}, '', '/');
+      }
+    } catch {}
+    logAnalyticsEvent('screen_view', {
+      screen_name: 'manager',
+      previous_screen: nav.currentScreen,
+      direction: 'push_back',
+    });
+  };
+
+  const onSaveProperty = async (prop: Property, bypassNavigation = false, silent = false) => {
     if (isGuestUser) {
       triggerGuestNotice('save_property');
       return;
     }
 
-    const existingProperty = editingProperty || properties.find(p => p.id === prop.id);
+    const existingProperty = properties.find(p => p.id === prop.id) || editingProperty;
     const existingBills = (prop.bills && prop.bills.length > 0) ? prop.bills : (existingProperty?.bills || []);
     const existingMilestones = (prop.milestones && prop.milestones.length > 0) ? prop.milestones : (existingProperty?.milestones || []);
     const existingTasks = (prop.tasks && prop.tasks.length > 0) ? prop.tasks : (existingProperty?.tasks || []);
     const existingContacts = (prop.contacts && prop.contacts.length > 0) ? prop.contacts : (existingProperty?.contacts || []);
+    const existingCalendarEvents = (prop.calendarEvents && prop.calendarEvents.length > 0) ? prop.calendarEvents : (existingProperty?.calendarEvents || []);
 
     const normalizedProp: Property = {
       ...(existingProperty || {}),
       ...prop,
+      firestoreDocId: prop.firestoreDocId || existingProperty?.firestoreDocId,
       ownerId: prop.ownerId || existingProperty?.ownerId || (auth?.currentUser?.uid || userProfile?.email || 'local'),
       isUserCreated: true,
       isGenuine: true,
@@ -2744,6 +2781,7 @@ function AppWrapper() {
       milestones: existingMilestones,
       tasks: existingTasks,
       contacts: existingContacts,
+      calendarEvents: existingCalendarEvents,
       planningCompleted: prop.planningCompleted !== undefined ? prop.planningCompleted : (existingProperty?.planningCompleted || prop.status === 'work' || prop.status === 'ready'),
       workCompleted: prop.workCompleted !== undefined ? prop.workCompleted : (existingProperty?.workCompleted || prop.status === 'ready')
     };
@@ -2772,49 +2810,54 @@ function AppWrapper() {
       }
     }
 
-    const exists = properties.some(p => p.id === normalizedProp.id);
-    if (editingProperty || exists) {
-      setProperties(prev => prev.map(p => p.id === normalizedProp.id ? normalizedProp : p));
-    } else {
-      setProperties(prev => [...prev, normalizedProp]);
-    }
-    if (selectedProperty?.id === normalizedProp.id) {
-      setSelectedProperty(normalizedProp);
-    }
-    setEditingProperty(null);
+    setProperties(prev => {
+      const existsInPrev = prev.some(p => p.id === normalizedProp.id);
+      if (isEditing || existsInPrev) {
+        return prev.map(p => p.id === normalizedProp.id ? normalizedProp : p);
+      }
+      return [...prev, normalizedProp];
+    });
+    setSelectedProperty(prev => (prev?.id === normalizedProp.id ? normalizedProp : prev));
 
+    let saveSucceeded = true;
     if (isAuthenticated && auth?.currentUser?.uid) {
       const userId = auth.currentUser.uid;
-      saveProperty(userId, normalizedProp)
-        .then(() => {
-          console.log("[SaaS Cloud Engine] Property saved directly to Firestore:", normalizedProp.id);
-        })
-        .catch(async (err) => {
-          console.error("[SaaS Cloud Engine] Error saving property directly to Firestore:", err);
-          const errStr = err?.message || String(err);
-          if (errStr.includes('permissions')) {
-            const oldId = normalizedProp.id;
-            const newId = `prop-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
-            console.warn(`[SaaS Cloud Engine] Property ID ${oldId} permission denied. Remapping to ${newId}`);
-            const remappedProp = { ...normalizedProp, id: newId, ownerId: userId };
-            setProperties(prev => prev.map(p => p.id === oldId ? remappedProp : p));
-            setTenants(prev => prev.map(t => t.propertyId === oldId ? { ...t, propertyId: newId } : t));
-            if (selectedProperty?.id === oldId) {
-              setSelectedProperty(remappedProp);
+      try {
+        await saveProperty(userId, normalizedProp, { rethrowOnError: true });
+        console.log("[SaaS Cloud Engine] Property saved directly to Firestore:", normalizedProp.id);
+      } catch (err: any) {
+        console.error("[SaaS Cloud Engine] Error saving property directly to Firestore:", err);
+        const errStr = err?.message || String(err);
+        if (errStr.toLowerCase().includes('permission')) {
+          const oldId = normalizedProp.id;
+          const newId = `prop-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+          console.warn(`[SaaS Cloud Engine] Property ID ${oldId} permission denied. Remapping to ${newId}`);
+          const remappedProp: Property = { ...normalizedProp, id: newId, firestoreDocId: newId, ownerId: userId };
+          setProperties(prev => prev.map(p => p.id === oldId ? remappedProp : p));
+          setTenants(prev => prev.map(t => t.propertyId === oldId ? { ...t, propertyId: newId } : t));
+          setSelectedProperty(prev => (prev?.id === oldId ? remappedProp : prev));
+          try {
+            await saveProperty(userId, remappedProp, { rethrowOnError: true });
+          } catch (retryErr) {
+            saveSucceeded = false;
+            console.error("[SaaS Cloud Engine] Failed saving remapped property:", retryErr);
+            if (!silent) {
+              triggerGlobalToast('Failed to save changes. Please try again.', 'err');
             }
-            try {
-              await saveProperty(userId, remappedProp);
-            } catch (retryErr) {
-              console.error("[SaaS Cloud Engine] Failed saving remapped property:", retryErr);
-            }
-          } else if (!silent) {
+          }
+        } else {
+          saveSucceeded = false;
+          if (!silent) {
             triggerGlobalToast('Failed to save changes. Please try again.', 'err');
           }
-        });
+        }
+      }
     }
 
-    if (!bypassNavigation) {
-      navigate('manager', 'push_back');
+    if (!bypassNavigation && saveSucceeded) {
+      navigateToPropertiesInventory();
+    } else if (bypassNavigation) {
+      setEditingProperty(null);
     }
   };
 
@@ -2824,6 +2867,202 @@ function AppWrapper() {
     }
     setEditingProperty(prop);
     navigate('add', 'slide_up', true);
+  };
+
+  const handleUpdateHideCurrencyChangeAlert = (hide: boolean) => {
+    setUserProfile((prev) => ({
+      ...prev,
+      hidePropertyCurrencyChangeAlert: hide,
+    }));
+    const uid = auth?.currentUser?.uid;
+    if (uid && !auth?.currentUser?.isAnonymous) {
+      saveUserProfile(uid, { hidePropertyCurrencyChangeAlert: hide }).catch((err) => {
+        console.warn('[App] Failed saving hidePropertyCurrencyChangeAlert preference:', err);
+      });
+    }
+  };
+
+  const handleConvertPropertyCurrency = async (
+    targetProp: Property,
+    oldCurrency: string,
+    newCurrency: string
+  ): Promise<{ updatedProperty: Property; convertedCount: number }> => {
+    if (isGuestUser) {
+      triggerGuestNotice('save_property');
+      return { updatedProperty: targetProp, convertedCount: 0 };
+    }
+
+    // Prefer the latest live property from state so no bills/milestones/events are stale
+    const existingProperty = properties.find((p) => p.id === targetProp.id) || editingProperty;
+    const mergedSourceProp: Property = {
+      ...(existingProperty || {}),
+      ...targetProp,
+      firestoreDocId: targetProp.firestoreDocId || existingProperty?.firestoreDocId,
+      ownerId:
+        targetProp.ownerId ||
+        existingProperty?.ownerId ||
+        (auth?.currentUser?.uid || userProfile?.email || 'local'),
+      isUserCreated: true,
+      isGenuine: true,
+      floorPlan:
+        targetProp.floorPlan !== undefined
+          ? targetProp.floorPlan
+          : existingProperty?.floorPlan || null,
+      bills:
+        existingProperty?.bills && existingProperty.bills.length > 0
+          ? existingProperty.bills
+          : targetProp.bills || [],
+      milestones:
+        existingProperty?.milestones && existingProperty.milestones.length > 0
+          ? existingProperty.milestones
+          : targetProp.milestones || [],
+      tasks:
+        existingProperty?.tasks && existingProperty.tasks.length > 0
+          ? existingProperty.tasks
+          : targetProp.tasks || [],
+      contacts:
+        existingProperty?.contacts && existingProperty.contacts.length > 0
+          ? existingProperty.contacts
+          : targetProp.contacts || [],
+      calendarEvents:
+        existingProperty?.calendarEvents && existingProperty.calendarEvents.length > 0
+          ? existingProperty.calendarEvents
+          : targetProp.calendarEvents || [],
+      planningCompleted:
+        targetProp.planningCompleted !== undefined
+          ? targetProp.planningCompleted
+          : existingProperty?.planningCompleted ||
+            targetProp.status === 'work' ||
+            targetProp.status === 'ready',
+      workCompleted:
+        targetProp.workCompleted !== undefined
+          ? targetProp.workCompleted
+          : existingProperty?.workCompleted || targetProp.status === 'ready',
+    };
+
+    const result = await convertPropertyHistoricalFinancials(
+      mergedSourceProp,
+      tenants,
+      oldCurrency,
+      newCurrency
+    );
+
+    let finalProp: Property = {
+      ...result.updatedProperty,
+      currency: newCurrency,
+      bills: (result.updatedProperty.bills || []).map((b) => ({
+        ...b,
+        amount:
+          typeof b.amount === 'number' && !isNaN(b.amount)
+            ? b.amount
+            : parseFloat(String(b.amount || '0')) || 0,
+      })),
+    };
+    let finalUpdatedTenants = result.updatedTenants;
+
+    logAnalyticsEvent('save_property', {
+      action: 'edit',
+      address: finalProp.address,
+      type: finalProp.type,
+      status: finalProp.status,
+    });
+
+    // Persist updated Property and all converted Tenant deals to Firestore first
+    const uid = auth?.currentUser?.uid;
+    let dbFailed = false;
+    if (isAuthenticated && uid && !auth?.currentUser?.isAnonymous) {
+      try {
+        await saveProperty(uid, finalProp, { rethrowOnError: true });
+      } catch (propErr: any) {
+        const errStr = propErr?.message || String(propErr);
+        if (errStr.toLowerCase().includes('permission')) {
+          const oldId = finalProp.id;
+          const newId = `prop-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+          console.warn(`[App] Property ID ${oldId} permission denied during currency migration. Remapping to ${newId}`);
+          finalProp = { ...finalProp, id: newId, firestoreDocId: newId, ownerId: uid };
+          finalUpdatedTenants = finalUpdatedTenants.map((t) =>
+            t.propertyId === oldId ? { ...t, propertyId: newId } : t
+          );
+          try {
+            await saveProperty(uid, finalProp, { rethrowOnError: true });
+          } catch (retryErr) {
+            dbFailed = true;
+            console.error('[App] Firestore retry error persisting converted property:', retryErr);
+          }
+        } else {
+          dbFailed = true;
+          console.error('[App] Firestore error persisting converted property:', propErr);
+        }
+      }
+
+      if (!dbFailed && finalUpdatedTenants.length > 0) {
+        try {
+          await Promise.all(
+            finalUpdatedTenants.map((t) =>
+              saveTenant(uid, { ...t, ownerId: t.ownerId || uid }, { rethrowOnError: true })
+            )
+          );
+        } catch (tenantErr) {
+          dbFailed = true;
+          console.error('[App] Firestore error persisting converted tenant deals:', tenantErr);
+        }
+      }
+
+      if (dbFailed) {
+        triggerGlobalToast(
+          language === 'he'
+            ? 'המטבע עודכן מקומית אך אירעה שגיאה בשמירה לענן. אנא נסה שוב.'
+            : 'Currency updated locally, but some records failed to sync to the database.',
+          'err'
+        );
+      }
+    }
+
+    const originalPropId = mergedSourceProp.id;
+    const updatedTenantById: Record<string, Tenant> = {};
+    finalUpdatedTenants.forEach((t) => {
+      if (t?.id) updatedTenantById[t.id] = t;
+    });
+
+    // Update all in-memory app states via functional updaters so stale closures cannot revert changes
+    setProperties((prev) =>
+      prev.map((p) => (p.id === originalPropId || p.id === finalProp.id ? finalProp : p))
+    );
+    setSelectedProperty((prev) =>
+      prev && (prev.id === originalPropId || prev.id === finalProp.id) ? finalProp : prev
+    );
+    if (finalUpdatedTenants.length > 0 || finalProp.id !== originalPropId) {
+      setTenants((prev) =>
+        prev.map((t) => {
+          const converted = t?.id ? updatedTenantById[t.id] : undefined;
+          if (converted) return converted;
+          if (finalProp.id !== originalPropId && t.propertyId === originalPropId) {
+            return { ...t, propertyId: finalProp.id };
+          }
+          return t;
+        })
+      );
+    }
+
+    const totalConverted = result.convertedCounts.total;
+    if (!dbFailed) {
+      triggerGlobalToast(
+        language === 'he'
+          ? totalConverted > 0
+            ? `המטבע עודכן ל-${newCurrency} ו-${totalConverted} פריטים הומרו לפי שערי העבר.`
+            : `מטבע הנכס עודכן ל-${newCurrency}.`
+          : totalConverted > 0
+          ? `Currency updated to ${newCurrency} — ${totalConverted} item${totalConverted === 1 ? '' : 's'} converted using historical rates.`
+          : `Property currency updated to ${newCurrency}.`,
+        'success'
+      );
+      navigateToPropertiesInventory();
+    }
+
+    return {
+      updatedProperty: finalProp,
+      convertedCount: totalConverted,
+    };
   };
 
   const handleRestoreUserProperties = useCallback(async () => {
@@ -3331,6 +3570,8 @@ function AppWrapper() {
             onSaveOnboardingProperty={handleSaveOnboardingProperty}
             onCompleteOnboarding={handleCompleteOnboarding}
             setIntegrationsTrigger={setIntegrationsTrigger}
+            onConvertPropertyCurrency={handleConvertPropertyCurrency}
+            onUpdateHideCurrencyChangeAlert={handleUpdateHideCurrencyChangeAlert}
           />
         </APIProvider>
       ) : (
@@ -3418,6 +3659,8 @@ function AppWrapper() {
           onSaveOnboardingProperty={handleSaveOnboardingProperty}
           onCompleteOnboarding={handleCompleteOnboarding}
           setIntegrationsTrigger={setIntegrationsTrigger}
+          onConvertPropertyCurrency={handleConvertPropertyCurrency}
+          onUpdateHideCurrencyChangeAlert={handleUpdateHideCurrencyChangeAlert}
         />
       )}
 
@@ -3581,7 +3824,7 @@ interface AppContentProps {
   handleEditProperty: (prop: Property) => void;
   handleSelectProperty: (prop: Property, phase?: 'planning' | 'work' | 'ready') => void;
   setPropertyToDelete: (prop: Property) => void;
-  onSaveProperty: (prop: Property) => void;
+  onSaveProperty: (prop: Property, bypassNavigation?: boolean, silent?: boolean) => void | Promise<void>;
   viewPhase: 'planning' | 'work' | 'ready' | null;
   editingProperty: Property | null;
   selectedProperty: Property | null;
@@ -3659,6 +3902,12 @@ interface AppContentProps {
   onSaveOnboardingProperty?: (property: Property, userId?: string) => Promise<void> | void;
   onCompleteOnboarding?: () => void;
   setIntegrationsTrigger?: React.Dispatch<React.SetStateAction<number>>;
+  onConvertPropertyCurrency?: (
+    property: Property,
+    oldCurrency: string,
+    newCurrency: string
+  ) => Promise<{ updatedProperty: Property; convertedCount: number }>;
+  onUpdateHideCurrencyChangeAlert?: (hide: boolean) => void;
 }
 
 
@@ -3748,6 +3997,8 @@ function AppContent({
   onSaveOnboardingProperty,
   onCompleteOnboarding,
   setIntegrationsTrigger,
+  onConvertPropertyCurrency,
+  onUpdateHideCurrencyChangeAlert,
 }: AppContentProps) {
   const { t, isRTL, language, currencySymbol, theme } = useLanguage();
   const isLight = theme === 'light';
@@ -5693,7 +5944,7 @@ function AppContent({
           )}
           {nav.currentScreen === 'detail' && selectedProperty && (
             <PropertyDetail 
-              property={selectedProperty} 
+              property={properties.find(p => p.id === selectedProperty.id) || selectedProperty} 
               properties={properties}
               userProfile={userProfile}
               viewPhase={viewPhase}
@@ -5797,6 +6048,9 @@ function AppContent({
               }} 
               onSave={onSaveProperty} 
               editData={editingProperty}
+              userProfile={userProfile}
+              onUpdateHideCurrencyChangeAlert={onUpdateHideCurrencyChangeAlert}
+              onConvertPropertyCurrency={onConvertPropertyCurrency}
             />
           )}
           {nav.currentScreen === 'settings' && <SettingsScreen onNavigate={navigate} userProfile={userProfile} />}

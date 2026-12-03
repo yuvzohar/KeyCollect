@@ -87,6 +87,7 @@ import { getContractTemplate } from '../services/contractTemplates';
 import { getCachedContract, setCachedContract } from '../services/contractCache';
 import { generateContractPDFBlob } from '../services/pdfService';
 import { ContractPdfViewer } from './ContractPdfViewer';
+import { normalizeCurrencyCode } from '../services/currencyService';
 
 function PropertiesManager({ 
   onNavigate, 
@@ -742,21 +743,41 @@ const PROPERTY_FILES_I18N = {
 function AddNewProperty({ 
   onNavigate, 
   onSave, 
-  editData 
+  editData,
+  userProfile,
+  onUpdateHideCurrencyChangeAlert,
+  onConvertPropertyCurrency
 }: { 
   onNavigate: (s: Screen, d: TransitionDirection) => void, 
-  onSave: (p: Property) => void,
-  editData?: Property | null
+  onSave: (p: Property) => void | Promise<void>,
+  editData?: Property | null,
+  userProfile?: UserProfile,
+  onUpdateHideCurrencyChangeAlert?: (hide: boolean) => void,
+  onConvertPropertyCurrency?: (
+    property: Property,
+    oldCurrency: string,
+    newCurrency: string
+  ) => Promise<{ updatedProperty: Property; convertedCount: number }>
 }) {
   const { language, isRTL, currency: globalCurrency, theme } = useLanguage();
   const isLight = theme === 'light';
+  const defaultPropertyCurrency = editData?.currency || globalCurrency || 'USD ($)';
   const [name, setName] = useState(editData?.name || '');
   const [address, setAddress] = useState(editData?.address || '');
   const [selectedType, setSelectedType] = useState(editData?.type || 'apartment');
   const [status, setStatus] = useState(editData?.status || 'planning');
   const [image, setImage] = useState<string | null>(editData?.image || null);
-  const [selectedCurrency, setSelectedCurrency] = useState(editData?.currency || 'USD ($)');
+  const [selectedCurrency, setSelectedCurrency] = useState(defaultPropertyCurrency);
   const [isCurrencyDropdownOpen, setIsCurrencyDropdownOpen] = useState(false);
+  const [pendingCurrencyChange, setPendingCurrencyChange] = useState<{ from: string; to: string } | null>(null);
+  const [dontShowCurrencyAlertAgain, setDontShowCurrencyAlertAgain] = useState(false);
+  const [isConvertingCurrency, setIsConvertingCurrency] = useState(false);
+  const [isSavingDetails, setIsSavingDetails] = useState(false);
+  const [showCurrencySpinner, setShowCurrencySpinner] = useState(false);
+  const [currencyConversionPair, setCurrencyConversionPair] = useState<{ from: string; to: string } | null>(null);
+  const conversionSpinnerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSyncedEditIdRef = useRef<string | null>(editData?.id || null);
+  const initialSavedCurrencyRef = useRef<string>(defaultPropertyCurrency);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [keyboxPin, setKeyboxPin] = useState(editData?.keyboxPin || '');
   const [pinAlert, setPinAlert] = useState<string | null>(null);
@@ -781,44 +802,112 @@ function AddNewProperty({
   // Localized string helper for property files
   const filesI18n = PROPERTY_FILES_I18N[(language as keyof typeof PROPERTY_FILES_I18N)] || PROPERTY_FILES_I18N.en;
 
-  // Synchronize form states whenever editData changes (switching properties, re-opening Edit Property)
-  useEffect(() => {
-    if (editData) {
-      setName(editData.name || '');
-      setAddress(editData.address || '');
-      setSelectedType(editData.type || 'apartment');
-      setStatus(editData.status || 'planning');
-      setImage(editData.image || null);
-      setSelectedCurrency(editData.currency || 'USD ($)');
-      setKeyboxPin(editData.keyboxPin || '');
-      setFloorPlan(editData.floorPlan || null);
-      setPropertyFiles(editData.files || []);
+  const currencyAlertPrefKey = `kc_hide_property_currency_change_alert_${auth?.currentUser?.uid || userProfile?.email || 'local'}`;
 
-      // Hydrate files dataUrl if missing
-      if (editData.files && editData.files.length > 0) {
-        editData.files.forEach(async (f) => {
-          if (!f.dataUrl && !f.url) {
-            const data = await getFileDataUrl(f.id || f.name);
-            if (data) {
-              setPropertyFiles(prev => prev.map(item => item.id === f.id ? { ...item, dataUrl: data, url: data } : item));
+  const isCurrencyChangeAlertSuppressed = () => {
+    if (userProfile?.hidePropertyCurrencyChangeAlert) return true;
+    return safeLocalStorageGetItem(currencyAlertPrefKey) === 'true';
+  };
+
+  useEffect(() => {
+    return () => {
+      if (conversionSpinnerTimerRef.current) {
+        clearTimeout(conversionSpinnerTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSelectPropertyCurrency = (nextCurrency: string) => {
+    setIsCurrencyDropdownOpen(false);
+    if (isConvertingCurrency) return;
+
+    // Only show alert & convert on Edit Property (not Add Property)
+    if (!editData) {
+      setSelectedCurrency(nextCurrency);
+      return;
+    }
+
+    const originalSavedCurrency = initialSavedCurrencyRef.current || editData.currency || globalCurrency || 'USD ($)';
+    const originalCode = normalizeCurrencyCode(originalSavedCurrency);
+    const currentSelectedCode = normalizeCurrencyCode(selectedCurrency || originalSavedCurrency);
+    const nextCode = normalizeCurrencyCode(nextCurrency);
+
+    // If selecting the same currency already selected or reverting to the property's original currency, no alert needed
+    if (nextCode === currentSelectedCode || nextCode === originalCode) {
+      setSelectedCurrency(nextCurrency);
+      return;
+    }
+
+    if (isCurrencyChangeAlertSuppressed()) {
+      setSelectedCurrency(nextCurrency);
+    } else {
+      setDontShowCurrencyAlertAgain(false);
+      setPendingCurrencyChange({ from: originalSavedCurrency, to: nextCurrency });
+    }
+  };
+
+  const handleConfirmPendingCurrencyChange = () => {
+    if (!pendingCurrencyChange) return;
+    const { to } = pendingCurrencyChange;
+    if (dontShowCurrencyAlertAgain) {
+      safeLocalStorageSetItem(currencyAlertPrefKey, 'true');
+      onUpdateHideCurrencyChangeAlert?.(true);
+    }
+    setPendingCurrencyChange(null);
+    // Selection takes effect in the dropdown; actual conversion & DB update run when clicking 'Update Details'
+    setSelectedCurrency(to);
+  };
+
+  // Synchronize form states whenever switching between Add/Edit or different properties
+  useEffect(() => {
+    const incomingId = editData?.id || null;
+    if (editData) {
+      if (lastSyncedEditIdRef.current !== incomingId) {
+        const resolvedCurrency = editData.currency || globalCurrency || 'USD ($)';
+        lastSyncedEditIdRef.current = incomingId;
+        initialSavedCurrencyRef.current = resolvedCurrency;
+        setName(editData.name || '');
+        setAddress(editData.address || '');
+        setSelectedType(editData.type || 'apartment');
+        setStatus(editData.status || 'planning');
+        setImage(editData.image || null);
+        setSelectedCurrency(resolvedCurrency);
+        setKeyboxPin(editData.keyboxPin || '');
+        setFloorPlan(editData.floorPlan || null);
+        setPropertyFiles(editData.files || []);
+        setFloorPlanError(null);
+        setPropertyFilesError(null);
+        setFileToDelete(null);
+
+        // Hydrate files dataUrl if missing
+        if (editData.files && editData.files.length > 0) {
+          editData.files.forEach(async (f) => {
+            if (!f.dataUrl && !f.url) {
+              const data = await getFileDataUrl(f.id || f.name);
+              if (data) {
+                setPropertyFiles(prev => prev.map(item => item.id === f.id ? { ...item, dataUrl: data, url: data } : item));
+              }
             }
-          }
-        });
+          });
+        }
       }
     } else {
+      const resolvedDefault = globalCurrency || 'USD ($)';
+      lastSyncedEditIdRef.current = null;
+      initialSavedCurrencyRef.current = resolvedDefault;
       setName('');
       setAddress('');
       setSelectedType('apartment');
       setStatus('planning');
       setImage(null);
-      setSelectedCurrency('USD ($)');
+      setSelectedCurrency(resolvedDefault);
       setKeyboxPin('');
       setFloorPlan(null);
       setPropertyFiles([]);
+      setFloorPlanError(null);
+      setPropertyFilesError(null);
+      setFileToDelete(null);
     }
-    setFloorPlanError(null);
-    setPropertyFilesError(null);
-    setFileToDelete(null);
   }, [editData]);
 
   const handleFloorPlanFile = async (file: File) => {
@@ -1103,8 +1192,8 @@ function AddNewProperty({
     }
   };
 
-  const handleSave = () => {
-    if (!name || !address) return;
+  const handleSave = async () => {
+    if (!name || !address || isConvertingCurrency || isSavingDetails) return;
     
     // Check validation for KeyBox Pin (must be exactly 4 digits if provided)
     if (keyboxPin && !/^\d{4}$/.test(keyboxPin)) {
@@ -1112,16 +1201,10 @@ function AddNewProperty({
         ? 'קוד תיבת המפתחות (KeyBox) חייב להכיל בדיוק 4 ספרות.' 
         : 'The KeyBox PIN must be exactly 4 digits (0-9).';
       setPinAlert(errorMsg);
-      // Also fallback to browser alert as double-guarantee for standard alerts
-      try {
-        alert(errorMsg);
-      } catch (e) {
-        console.error(e);
-      }
       return;
     }
-    
-    onSave({
+
+    const updatedPropertyPayload: Property = {
       ...(editData || {}),
       id: editData?.id || Math.random().toString(36).substr(2, 9),
       name,
@@ -1138,8 +1221,51 @@ function AddNewProperty({
       bills: editData?.bills || [],
       milestones: editData?.milestones || [],
       tasks: editData?.tasks || [],
-      contacts: editData?.contacts || []
-    });
+      contacts: editData?.contacts || [],
+      calendarEvents: editData?.calendarEvents || []
+    };
+
+    // Only execute historical currency conversion when editing an existing property and currency actually changed
+    const originalCurrency = initialSavedCurrencyRef.current || editData?.currency || globalCurrency || 'USD ($)';
+    const currencyChangedInEdit =
+      Boolean(editData) &&
+      normalizeCurrencyCode(selectedCurrency) !== normalizeCurrencyCode(originalCurrency);
+
+    if (currencyChangedInEdit && onConvertPropertyCurrency) {
+      setIsConvertingCurrency(true);
+      setCurrencyConversionPair({ from: originalCurrency, to: selectedCurrency });
+
+      if (conversionSpinnerTimerRef.current) {
+        clearTimeout(conversionSpinnerTimerRef.current);
+      }
+      // Show custom waiting spinning wheel only if conversion + DB update takes longer than 1 second
+      conversionSpinnerTimerRef.current = setTimeout(() => {
+        setShowCurrencySpinner(true);
+      }, 1000);
+
+      try {
+        await onConvertPropertyCurrency(updatedPropertyPayload, originalCurrency, selectedCurrency);
+      } catch (err) {
+        console.error('[EditProperty] Historical currency migration failed, falling back to direct save:', err);
+        await onSave(updatedPropertyPayload);
+      } finally {
+        if (conversionSpinnerTimerRef.current) {
+          clearTimeout(conversionSpinnerTimerRef.current);
+          conversionSpinnerTimerRef.current = null;
+        }
+        setShowCurrencySpinner(false);
+        setIsConvertingCurrency(false);
+        setCurrencyConversionPair(null);
+      }
+      return;
+    }
+
+    setIsSavingDetails(true);
+    try {
+      await onSave(updatedPropertyPayload);
+    } finally {
+      setIsSavingDetails(false);
+    }
   };
 
   const getAddPropertyCurrencies = () => {
@@ -1583,20 +1709,21 @@ function AddNewProperty({
                         <button
                           key={`curr-opt-${curr.value}-${currIdx}`}
                           type="button"
-                          onClick={() => {
-                            setSelectedCurrency(curr.value);
-                            setIsCurrencyDropdownOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between p-4.5 text-sm transition-colors hover:bg-[#2f372f]/30 cursor-pointer ${
+                          onClick={() => handleSelectPropertyCurrency(curr.value)}
+                          className={`w-full flex items-center justify-between p-4.5 text-sm transition-colors cursor-pointer ${
                             language === 'he' ? 'text-right' : 'text-left'
                           } ${
-                            isSelected ? 'bg-[#2ecc71]/10 text-[#2ecc71] font-bold' : 'text-[#dce5da]'
+                            isSelected
+                              ? 'bg-[#2ecc71]/10 text-[#129c47] font-bold'
+                              : isLight
+                              ? 'text-[#0f1811] hover:bg-slate-100'
+                              : 'text-[#dce5da] hover:bg-[#2f372f]/30'
                           }`}
                         >
                           <div className="flex items-center gap-3">
                             <CurrencyFlag code={curr.value} />
                             <div className={language === 'he' ? 'text-right' : 'text-left'}>
-                              <span className="font-bold block text-white">{curr.label}</span>
+                              <span className={`font-bold block ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>{curr.label}</span>
                               <span className="text-xs text-[#869486] font-medium">{curr.description}</span>
                             </div>
                           </div>
@@ -1945,7 +2072,7 @@ function AddNewProperty({
                   ? 'bg-slate-200 border border-slate-300 text-slate-400 cursor-not-allowed'
                   : 'bg-[#1a211b] border border-[#2ece72]/30 text-[#869486] cursor-not-allowed'
               } font-black text-xl py-6 rounded-xl flex items-center justify-center gap-3 active:scale-[0.98] transition-all cursor-pointer`}
-              disabled={!name || !address}
+              disabled={!name || !address || isConvertingCurrency || isSavingDetails}
             >
               <Save size={24} className={`${name && address ? 'opacity-100' : 'opacity-20'}`} />
               <span>
@@ -2038,6 +2165,177 @@ function AddNewProperty({
                 >
                   {filesI18n.confirmDelete}
                 </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Edit Property Currency Change Alert Dialog */}
+      <AnimatePresence>
+        {pendingCurrencyChange && (
+          <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.92, opacity: 0, y: 12 }}
+              transition={{ duration: 0.18 }}
+              dir={isRTL ? 'rtl' : 'ltr'}
+              className={`rounded-2xl border p-6 sm:p-7 max-w-md w-full shadow-2xl relative space-y-5 ${
+                isLight
+                  ? 'bg-white border-[#d1dbd2] text-[#0f1811]'
+                  : 'bg-[#1a211b] border-[#2ece72]/35 text-[#dce5da]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setPendingCurrencyChange(null)}
+                aria-label={language === 'he' ? 'סגור' : language === 'ar' ? 'إغلاق' : 'Close'}
+                className={`absolute top-4 ${isRTL ? 'left-4' : 'right-4'} p-1.5 rounded-lg transition-colors cursor-pointer ${
+                  isLight
+                    ? 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                    : 'text-[#869486] hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <X size={18} />
+              </button>
+
+              <div className="flex flex-col items-center text-center space-y-3 pt-1">
+                <h3 className={`font-black text-lg sm:text-xl ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
+                  {language === 'he'
+                    ? 'עדכון מטבע הנכס'
+                    : language === 'ar'
+                    ? 'تحديث عملة العقار'
+                    : 'Update Property Currency?'}
+                </h3>
+
+                {/* Currency transition badge */}
+                <div
+                  dir="ltr"
+                  className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold ${
+                    isLight
+                      ? 'bg-[#f4f8f5] border-[#d1dbd2] text-[#0f1811]'
+                      : 'bg-[#111812] border-[#2ece72]/25 text-white'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <CurrencyFlag code={pendingCurrencyChange.from} className="w-4 h-3 rounded-xs" />
+                    <span>{pendingCurrencyChange.from}</span>
+                  </span>
+                  <ArrowRight size={14} className="text-[#2ecc71]" />
+                  <span className="inline-flex items-center gap-1.5 text-[#129c47] dark:text-[#2ecc71]">
+                    <CurrencyFlag code={pendingCurrencyChange.to} className="w-4 h-3 rounded-xs" />
+                    <span>{pendingCurrencyChange.to}</span>
+                  </span>
+                </div>
+
+                <p className={`text-xs sm:text-sm font-medium leading-relaxed ${isLight ? 'text-[#4a5a4c]' : 'text-[#9aa89b]'}`}>
+                  {language === 'he'
+                    ? `הוצאות, חשבונות, עסקאות והכנסות קיימים יומרו ל-${pendingCurrencyChange.to} לפי שער ההמרה בתאריך היצירה ויעדכנו את כל הנתונים הפיננסיים של הנכס.`
+                    : language === 'ar'
+                    ? `سيتم تحويل المصروفات والفواتير والصفقات والدخل الحالية إلى ${pendingCurrencyChange.to} وفق سعر الصرف بتاريخ الإنشاء وتحديث جميع البيانات المالية للعقار.`
+                    : `Existing expenses, bills, deals, and income will convert to ${pendingCurrencyChange.to} by creation-date exchange rate and refresh all property financials.`}
+                </p>
+              </div>
+
+              {/* Don't show me again checkbox */}
+              <label
+                className={`flex items-center gap-3 px-3.5 py-3 rounded-xl border cursor-pointer select-none transition-colors ${
+                  isLight
+                    ? 'bg-[#f7faf7] border-[#e2eae3] hover:border-[#2ecc71]/50 text-[#2d3b2f]'
+                    : 'bg-[#121913] border-[#2ece72]/20 hover:border-[#2ecc71]/40 text-[#c9d6ca]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={dontShowCurrencyAlertAgain}
+                  onChange={(e) => setDontShowCurrencyAlertAgain(e.target.checked)}
+                  className="w-4 h-4 rounded accent-[#2ecc71] cursor-pointer shrink-0"
+                />
+                <span className="text-xs font-semibold">
+                  {language === 'he'
+                    ? 'אל תציג הודעה זו שוב'
+                    : language === 'ar'
+                    ? 'لا تظهر هذه الرسالة مرة أخرى'
+                    : "Don't show me again"}
+                </span>
+              </label>
+
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={handleConfirmPendingCurrencyChange}
+                  className="w-full py-3.5 px-4 rounded-xl font-extrabold text-sm bg-[#2ecc71] hover:bg-[#27ae60] text-[#005027] shadow-lg shadow-[#2ecc71]/20 transition-all cursor-pointer active:scale-95"
+                >
+                  {language === 'he' ? 'אישור' : language === 'ar' ? 'موافق' : 'OK'}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Custom Waiting Spinning Wheel Overlay (shown only if currency conversion & DB update takes > 1s) */}
+      <AnimatePresence>
+        {showCurrencySpinner && (
+          <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              dir={isRTL ? 'rtl' : 'ltr'}
+              className={`rounded-3xl border p-8 max-w-sm w-full shadow-2xl text-center space-y-5 ${
+                isLight
+                  ? 'bg-white border-[#d1dbd2] text-[#0f1811]'
+                  : 'bg-[#141c15] border-[#2ece72]/40 text-white'
+              }`}
+            >
+              {/* Custom dual-ring spinning wheel */}
+              <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-4 border-[#2ecc71]/15" />
+                <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-[#2ecc71] border-r-[#2ecc71]/60 animate-spin" />
+                <div
+                  className="absolute inset-2.5 rounded-full border-[3px] border-transparent border-b-[#129c47] border-l-[#129c47]/50 animate-spin"
+                  style={{ animationDirection: 'reverse', animationDuration: '1.3s' }}
+                />
+                <div className="w-9 h-9 rounded-full bg-[#2ecc71]/15 flex items-center justify-center text-[#2ecc71]">
+                  <Coins size={18} className="animate-pulse" />
+                </div>
+              </div>
+
+              {currencyConversionPair && (
+                <div
+                  dir="ltr"
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-extrabold ${
+                    isLight
+                      ? 'bg-[#f4f8f5] border-[#d1dbd2] text-[#0f1811]'
+                      : 'bg-[#0e150f] border-[#2ece72]/30 text-white'
+                  }`}
+                >
+                  <CurrencyFlag code={currencyConversionPair.from} className="w-4 h-3 rounded-xs" />
+                  <span>{normalizeCurrencyCode(currencyConversionPair.from)}</span>
+                  <ArrowRight size={13} className="text-[#2ecc71]" />
+                  <CurrencyFlag code={currencyConversionPair.to} className="w-4 h-3 rounded-xs" />
+                  <span className="text-[#129c47] dark:text-[#2ecc71]">{normalizeCurrencyCode(currencyConversionPair.to)}</span>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <h4 className={`text-base font-black ${isLight ? 'text-[#0f1811]' : 'text-white'}`}>
+                  {language === 'he'
+                    ? 'ממיר נתונים לפי שערים היסטוריים...'
+                    : language === 'ar'
+                    ? 'جارٍ تحويل السجلات بأسعار الصرف التاريخية...'
+                    : 'Converting Historical Records...'}
+                </h4>
+                <p className={`text-xs font-medium leading-relaxed ${isLight ? 'text-[#4a5a4c]' : 'text-[#869486]'}`}>
+                  {language === 'he'
+                    ? 'מאחזר שערי המרה היסטוריים לפי תאריך היצירה של כל פריט ומעדכן את מסד הנתונים. נא להמתין...'
+                    : language === 'ar'
+                    ? 'جارٍ جلب أسعار الصرف التاريخية حسب تاريخ إنشاء كل عنصر وتحديث قاعدة البيانات. يرجى الانتظار...'
+                    : 'Looking up historical exchange rates for each item creation date and updating your database. Please wait...'}
+                </p>
               </div>
             </motion.div>
           </div>

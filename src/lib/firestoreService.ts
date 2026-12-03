@@ -97,13 +97,23 @@ export async function saveUserProfile(userId: string, profile: any): Promise<voi
   try {
     const compressedProfile = await compressObjectImages(profile);
     const updatedData: any = {
-      name: compressedProfile.name || '',
-      email: compressedProfile.email || '',
-      phone: compressedProfile.phone || '',
-      company: compressedProfile.company || '',
-      image: compressedProfile.image || '',
       updatedAt: new Date().toISOString()
     };
+    if (compressedProfile.name !== undefined) {
+      updatedData.name = compressedProfile.name || '';
+    }
+    if (compressedProfile.email !== undefined) {
+      updatedData.email = compressedProfile.email || '';
+    }
+    if (compressedProfile.phone !== undefined) {
+      updatedData.phone = compressedProfile.phone || '';
+    }
+    if (compressedProfile.company !== undefined) {
+      updatedData.company = compressedProfile.company || '';
+    }
+    if (compressedProfile.image !== undefined) {
+      updatedData.image = compressedProfile.image || '';
+    }
     if (compressedProfile.subscriptionTier !== undefined) {
       updatedData.subscriptionTier = compressedProfile.subscriptionTier;
     }
@@ -145,6 +155,9 @@ export async function saveUserProfile(userId: string, profile: any): Promise<voi
     }
     if (compressedProfile.onboardingCompleted !== undefined) {
       updatedData.onboardingCompleted = compressedProfile.onboardingCompleted;
+    }
+    if (compressedProfile.hidePropertyCurrencyChangeAlert !== undefined) {
+      updatedData.hidePropertyCurrencyChangeAlert = Boolean(compressedProfile.hidePropertyCurrencyChangeAlert);
     }
     await setDoc(doc(db, 'users', userId), updatedData, { merge: true });
   } catch (error) {
@@ -413,9 +426,15 @@ export function syncToolUsagesToLocal(toolUsageMap: Record<string, any> | undefi
 }
 
 // Properties Service
-export async function saveProperty(userId: string, property: any): Promise<void> {
+export async function saveProperty(
+  userId: string,
+  property: any,
+  options?: { rethrowOnError?: boolean }
+): Promise<void> {
   if (!db) return;
-  const path = `properties/${property.id}`;
+  const targetDocId = String(property?.firestoreDocId || property?.id || '').trim();
+  if (!targetDocId) return;
+  const path = `properties/${targetDocId}`;
   try {
     // 1. Ensure all documents/attachments are preserved across storage tiers & cloud subcollections
     if (property.bills && Array.isArray(property.bills)) {
@@ -527,21 +546,22 @@ export async function saveProperty(userId: string, property: any): Promise<void>
 
     const finalPropToSave: any = {
       ...cleanProp,
+      id: cleanProp.id || targetDocId,
       ownerId: userId,
       updatedAt: new Date().toISOString()
     };
+    delete finalPropToSave.firestoreDocId;
 
-    if (property.floorPlan !== undefined) {
-      finalPropToSave.floorPlan = property.floorPlan;
+    if (property.floorPlan === null) {
+      finalPropToSave.floorPlan = null;
     }
 
-    if (property.files !== undefined) {
-      finalPropToSave.files = property.files;
-    }
-
-    await setDoc(doc(db, 'properties', property.id), finalPropToSave, { merge: true });
+    await setDoc(doc(db, 'properties', targetDocId), finalPropToSave, { merge: true });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+    if (options?.rethrowOnError) {
+      throw error;
+    }
   }
 }
 
@@ -656,7 +676,7 @@ export async function getProperties(userId: string, _userEmail?: string): Promis
           const docId = data.id || docSnap.id;
           if (docId && !seenIds.has(docId)) {
             seenIds.add(docId);
-            list.push({ ...data, id: docId });
+            list.push({ ...data, id: docId, firestoreDocId: docSnap.id });
           }
         });
       } catch (err) {
@@ -674,7 +694,7 @@ export async function getProperties(userId: string, _userEmail?: string): Promis
           const docId = data.id || docSnap.id;
           if (docId && !seenIds.has(docId)) {
             seenIds.add(docId);
-            list.push({ ...data, id: docId });
+            list.push({ ...data, id: docId, firestoreDocId: docSnap.id });
           }
         });
       } catch {}
@@ -851,19 +871,31 @@ export async function getContacts(userId: string, _userEmail?: string): Promise<
 }
 
 // Tenants Service
-export async function saveTenant(userId: string, tenant: any): Promise<void> {
+export async function saveTenant(
+  userId: string,
+  tenant: any,
+  options?: { rethrowOnError?: boolean }
+): Promise<void> {
   if (!db) return;
-  const path = `tenants/${tenant.id}`;
+  const targetDocId = String(tenant?.firestoreDocId || tenant?.id || '').trim();
+  if (!targetDocId) return;
+  const path = `tenants/${targetDocId}`;
   try {
     const compressedTenant = await compressObjectImages(tenant);
     const cleanTenant = safeJsonClone(compressedTenant);
-    await setDoc(doc(db, 'tenants', tenant.id), {
+    delete cleanTenant.firestoreDocId;
+    await setDoc(doc(db, 'tenants', targetDocId), {
       ...cleanTenant,
+      id: cleanTenant.id || targetDocId,
       ownerId: userId,
+      createdAt: cleanTenant.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }, { merge: true });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+    if (options?.rethrowOnError) {
+      throw error;
+    }
   }
 }
 
@@ -895,7 +927,7 @@ export async function getTenants(userId: string, _userEmail?: string): Promise<a
           const docId = data.id || docSnap.id;
           if (docId && !seenIds.has(docId)) {
             seenIds.add(docId);
-            list.push({ ...data, id: docId });
+            list.push({ ...data, id: docId, firestoreDocId: docSnap.id });
           }
         });
       } catch (err) {
