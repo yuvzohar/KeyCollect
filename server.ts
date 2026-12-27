@@ -1388,6 +1388,121 @@ async function startServer() {
     res.json({ received: true });
   });
 
+  // Ensure you have these imports and instances available:
+// import express from 'express';
+// import Stripe from 'stripe';
+// import admin from 'firebase-admin';
+
+app.post('/api/stripe/payment-sheet', async (req, res) => {
+  try {
+    // 1. Verify the Firebase ID token from the Authorization header
+    const authHeader = req.headers.authorization || '';
+    if (!authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Missing or invalid Authorization header' });
+    }
+
+    const idToken = authHeader.split('Bearer ')[1].trim();
+    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    const uid = decodedToken.uid;
+    const email = decodedToken.email || req.body.email;
+
+    // 2. Resolve the Stripe Price ID (monthly or annual)
+    // Accepts either a direct priceId or a plan/interval hint from the mobile app
+    const { priceId: rawPriceId, plan, interval, billingPeriod } = req.body || {};
+
+    let priceId = rawPriceId;
+    if (!priceId) {
+      const choice = String(interval || billingPeriod || plan || '').toLowerCase();
+      if (choice.includes('year') || choice.includes('annual')) {
+        priceId = process.env.STRIPE_PRICE_ID_ANNUAL; // e.g. price_...
+      } else {
+        priceId = process.env.STRIPE_PRICE_ID_MONTHLY; // e.g. price_...
+      }
+    }
+
+    if (!priceId) {
+      return res.status(400).json({ error: 'Missing valid Stripe priceId for subscription' });
+    }
+
+    // 3. Find or create the Stripe Customer for this Firebase user
+    const userRef = admin.firestore().collection('users').doc(uid);
+    const userSnap = await userRef.get();
+    let customerId = userSnap.data()?.stripeCustomerId as string | undefined;
+
+    if (!customerId) {
+      // Optional: double-check Stripe by email to avoid duplicate customers with the web app
+      if (email) {
+        const existing = await stripe.customers.list({ email, limit: 1 });
+        if (existing.data.length > 0) {
+          customerId = existing.data[0].id;
+        }
+      }
+
+      if (!customerId) {
+        const customer = await stripe.customers.create({
+          email,
+          metadata: { firebaseUID: uid },
+        });
+        customerId = customer.id;
+      }
+
+      await userRef.set({ stripeCustomerId: customerId }, { merge: true });
+    }
+
+    // 4. Create an Ephemeral Key for the native Android PaymentSheet
+    // Use the same API version your Stripe SDK instance is pinned to
+    const ephemeralKey = await stripe.ephemeralKeys.create(
+      { customer: customerId },
+      { apiVersion: '2026-01-28.clover' } // or your Stripe SDK's configured apiVersion
+    );
+
+    // 5. Create the incomplete subscription
+    // Using confirmation_secret (Stripe API 2025-06-30.basil+) with fallback to payment_intent for older API versions
+    const subscription = await stripe.subscriptions.create({
+      customer: customerId,
+      items: [{ price: priceId }],
+      payment_behavior: 'default_incomplete',
+      payment_settings: { save_default_payment_method: 'on_subscription' },
+      expand: [
+        'latest_invoice.confirmation_secret',
+        'latest_invoice.payment_intent',
+        'pending_setup_intent',
+      ],
+      metadata: { firebaseUID: uid, source: 'android_app' },
+    });
+
+    const latestInvoice = subscription.latest_invoice as any;
+    const pendingSetupIntent = subscription.pending_setup_intent as any;
+
+    // Extract client secret (handles both newer confirmation_secret and legacy payment_intent)
+    const paymentIntentClientSecret =
+      latestInvoice?.confirmation_secret?.client_secret ||
+      latestInvoice?.payment_intent?.client_secret ||
+      null;
+
+    const setupIntentClientSecret = pendingSetupIntent?.client_secret || null;
+
+    if (!paymentIntentClientSecret && !setupIntentClientSecret) {
+      return res.status(500).json({
+        error: 'Could not retrieve client secret from Stripe subscription',
+      });
+    }
+
+    // 6. Return the exact JSON structure the Android app expects
+    return res.status(200).json({
+      paymentIntentClientSecret,
+      setupIntentClientSecret,
+      customerId,
+      ephemeralKeySecret: ephemeralKey.secret,
+      publishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
+      subscriptionId: subscription.id,
+    });
+  } catch (err: any) {
+    console.error('Error in /api/stripe/payment-sheet:', err);
+    return res.status(500).json({ error: err.message || 'Internal server error' });
+  }
+});
+
   // API Route for generating designs
   app.post("/api/generate-design", async (req, res) => {
     const { style, description, quality, referenceImage } = req.body;
