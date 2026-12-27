@@ -10,6 +10,32 @@ import dotenv from "dotenv";
 import { GoogleGenAI, Type } from "@google/genai";
 import Stripe from "stripe";
 
+
+
+import { initializeApp, getApps, getApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
+
+function getFirebaseAdminConfig(): { projectId?: string; firestoreDatabaseId?: string } {
+  try {
+    const configPath = path.join(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(configPath)) {
+      return JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    }
+  } catch (err) {
+    console.error('[Firebase Admin] Failed to read firebase-applet-config.json:', err);
+  }
+  return {};
+}
+
+function getFirebaseAdminApp() {
+  if (getApps().length > 0) {
+    return getApp();
+  }
+  const { projectId } = getFirebaseAdminConfig();
+  return initializeApp(projectId ? { projectId } : undefined);
+}
+
 dotenv.config();
 
 let aiInstance: GoogleGenAI | null = null;
@@ -1388,35 +1414,49 @@ async function startServer() {
     res.json({ received: true });
   });
 
-  // Ensure you have these imports and instances available:
-// import express from 'express';
-// import Stripe from 'stripe';
-// import admin from 'firebase-admin';
 
 app.post('/api/stripe/payment-sheet', async (req, res) => {
   try {
+    const stripe = getStripe();
+    if (!stripe) {
+      return res.status(503).json({ error: 'Stripe is not configured' });
+    }
+
     // 1. Verify the Firebase ID token from the Authorization header
     const authHeader = req.headers.authorization || '';
     if (!authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ error: 'Missing or invalid Authorization header' });
     }
 
+    const firebaseApp = getFirebaseAdminApp();
+    const { firestoreDatabaseId } = getFirebaseAdminConfig();
     const idToken = authHeader.split('Bearer ')[1].trim();
-    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    const decodedToken = await getAuth(firebaseApp).verifyIdToken(idToken);
     const uid = decodedToken.uid;
     const email = decodedToken.email || req.body.email;
 
     // 2. Resolve the Stripe Price ID (monthly or annual)
-    // Accepts either a direct priceId or a plan/interval hint from the mobile app
-    const { priceId: rawPriceId, plan, interval, billingPeriod } = req.body || {};
+    // Accepts a direct priceId, env vars, productId, or plan/interval hint from the mobile app
+    const { priceId: rawPriceId, productId: rawProductId, plan, interval, billingPeriod } = req.body || {};
+    const choice = String(interval || billingPeriod || plan || '').toLowerCase();
+    const isAnnual = choice.includes('year') || choice.includes('annual');
 
     let priceId = rawPriceId;
     if (!priceId) {
-      const choice = String(interval || billingPeriod || plan || '').toLowerCase();
-      if (choice.includes('year') || choice.includes('annual')) {
-        priceId = process.env.STRIPE_PRICE_ID_ANNUAL; // e.g. price_...
-      } else {
-        priceId = process.env.STRIPE_PRICE_ID_MONTHLY; // e.g. price_...
+      priceId = isAnnual
+        ? process.env.STRIPE_PRICE_ID_ANNUAL
+        : process.env.STRIPE_PRICE_ID_MONTHLY;
+    }
+
+    if (!priceId) {
+      const catalog = getStripeCatalogConfig();
+      const targetProductId = rawProductId || (isAnnual ? catalog.annual.id : catalog.monthly.id);
+      if (targetProductId) {
+        const prices = await stripe.prices.list({ product: targetProductId, active: true, limit: 100 });
+        const recurringPrice = prices.data.find(
+          (p) => p.type === 'recurring' || (p.recurring !== null && p.recurring !== undefined)
+        );
+        priceId = recurringPrice?.id || prices.data[0]?.id;
       }
     }
 
@@ -1425,7 +1465,10 @@ app.post('/api/stripe/payment-sheet', async (req, res) => {
     }
 
     // 3. Find or create the Stripe Customer for this Firebase user
-    const userRef = admin.firestore().collection('users').doc(uid);
+    const db = firestoreDatabaseId && firestoreDatabaseId !== '(default)'
+      ? getFirestore(firebaseApp, firestoreDatabaseId)
+      : getFirestore(firebaseApp);
+    const userRef = db.collection('users').doc(uid);
     const userSnap = await userRef.get();
     let customerId = userSnap.data()?.stripeCustomerId as string | undefined;
 
@@ -1450,10 +1493,10 @@ app.post('/api/stripe/payment-sheet', async (req, res) => {
     }
 
     // 4. Create an Ephemeral Key for the native Android PaymentSheet
-    // Use the same API version your Stripe SDK instance is pinned to
+    // Matches the installed Stripe SDK API version
     const ephemeralKey = await stripe.ephemeralKeys.create(
       { customer: customerId },
-      { apiVersion: '2026-01-28.clover' } // or your Stripe SDK's configured apiVersion
+      { apiVersion: stripe.getApiField('version') }
     );
 
     // 5. Create the incomplete subscription
@@ -1494,7 +1537,7 @@ app.post('/api/stripe/payment-sheet', async (req, res) => {
       setupIntentClientSecret,
       customerId,
       ephemeralKeySecret: ephemeralKey.secret,
-      publishableKey: process.env.STRIPE_PUBLISHABLE_KEY,
+      publishableKey: getStripePublishableKey(),
       subscriptionId: subscription.id,
     });
   } catch (err: any) {
