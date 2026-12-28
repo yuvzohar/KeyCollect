@@ -14,7 +14,7 @@ import Stripe from "stripe";
 
 import { initializeApp, getApps, getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 
 function getFirebaseAdminConfig(): { projectId?: string; firestoreDatabaseId?: string } {
   try {
@@ -34,6 +34,113 @@ function getFirebaseAdminApp() {
   }
   const { projectId } = getFirebaseAdminConfig();
   return initializeApp(projectId ? { projectId } : undefined);
+}
+
+function getFirebaseAdminDb() {
+  const firebaseApp = getFirebaseAdminApp();
+  const { firestoreDatabaseId } = getFirebaseAdminConfig();
+  return firestoreDatabaseId && firestoreDatabaseId !== '(default)'
+    ? getFirestore(firebaseApp, firestoreDatabaseId)
+    : getFirestore(firebaseApp);
+}
+
+function getAndroidStripeWebhookSecret(): string | undefined {
+  return process.env.STRIPE_ANDROID_WEBHOOK_SECRET || process.env.STRIPE_WEBHOOK_SECRET;
+}
+
+async function resolveStripePriceId(
+  stripe: Stripe,
+  interval?: string,
+  rawPriceId?: string,
+  rawProductId?: string
+): Promise<string | undefined> {
+  if (rawPriceId) return rawPriceId;
+  const choice = String(interval || '').toLowerCase();
+  const isAnnual = choice.includes('year') || choice.includes('annual');
+
+  let priceId = isAnnual
+    ? process.env.STRIPE_PRICE_ID_ANNUAL
+    : process.env.STRIPE_PRICE_ID_MONTHLY;
+
+  if (!priceId) {
+    const catalog = getStripeCatalogConfig();
+    const targetProductId = rawProductId || (isAnnual ? catalog.annual.id : catalog.monthly.id);
+    if (targetProductId) {
+      const prices = await stripe.prices.list({ product: targetProductId, active: true, limit: 100 });
+      const recurringPrice = prices.data.find(
+        (p) => p.type === 'recurring' || (p.recurring !== null && p.recurring !== undefined)
+      );
+      priceId = recurringPrice?.id || prices.data[0]?.id;
+    }
+  }
+
+  return priceId;
+}
+
+async function writeUserEntitlement(uid: string, sub: Stripe.Subscription | null) {
+  const status = sub?.status || 'canceled';
+  const active = status === 'active' || status === 'trialing';
+  const priceInterval = sub?.items?.data?.[0]?.price?.recurring?.interval;
+  const billingCycle = active ? (priceInterval === 'year' ? 'annual' : 'monthly') : null;
+
+  const payload = {
+    planTier: active ? 'PRO' : 'FREE',
+    isPro: active,
+    subscriptionStatus: status,
+    billingCycle,
+    stripeSubscriptionId: sub?.id || null,
+    cancelAtPeriodEnd: Boolean(sub?.cancel_at_period_end),
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+
+  await getFirebaseAdminDb().collection('users').doc(uid).set(payload, { merge: true });
+  return payload;
+}
+
+async function verifyFirebaseAuth(req: express.Request) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) throw new Error('Unauthorized');
+  const idToken = authHeader.split('Bearer ')[1].trim();
+  if (!idToken) throw new Error('Unauthorized');
+  return getAuth(getFirebaseAdminApp()).verifyIdToken(idToken);
+}
+
+async function findLatestStripeSubscription(stripe: Stripe, customerId?: string, email?: string) {
+  let cid = customerId;
+  if (!cid && email) {
+    const customers = await stripe.customers.list({ email, limit: 1 });
+    cid = customers.data[0]?.id;
+  }
+  if (!cid) return null;
+  const subs = await stripe.subscriptions.list({ customer: cid, status: 'all', limit: 10 });
+  return (
+    subs.data.find((s) => s.status === 'active' || s.status === 'trialing') ||
+    subs.data[0] ||
+    null
+  );
+}
+
+async function subscriptionBelongsToUser(
+  stripe: Stripe,
+  sub: Stripe.Subscription,
+  uid: string,
+  customerId?: string,
+  email?: string
+): Promise<boolean> {
+  const subCustomerId = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id;
+  if (customerId && subCustomerId === customerId) return true;
+  if (sub.metadata?.firebaseUID && sub.metadata.firebaseUID === uid) return true;
+  if (email && subCustomerId) {
+    try {
+      const cust = await stripe.customers.retrieve(subCustomerId);
+      if (!cust.deleted && 'email' in cust && cust.email && cust.email.toLowerCase() === email.toLowerCase()) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 dotenv.config();
@@ -241,6 +348,64 @@ function getRequestOrigin(req: any): string {
 async function startServer() {
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+
+  // Stripe webhook for real-time Web <-> Android subscription sync (must be registered BEFORE express.json())
+  app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+    try {
+      const stripe = getStripe();
+      if (!stripe) {
+        return res.status(503).json({ error: 'Stripe is not configured' });
+      }
+      const webhookSecret = getAndroidStripeWebhookSecret();
+      if (!webhookSecret) {
+        return res.status(503).json({ error: 'Stripe webhook secret is not configured' });
+      }
+      const sig = req.headers['stripe-signature'] as string | undefined;
+      if (!sig) {
+        return res.status(400).send('Webhook Error: Missing stripe-signature header');
+      }
+
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : (req as any).rawBody;
+      const event = stripe.webhooks.constructEvent(rawBody, sig, webhookSecret);
+      const db = getFirebaseAdminDb();
+
+      if (
+        event.type === 'customer.subscription.created' ||
+        event.type === 'customer.subscription.updated' ||
+        event.type === 'customer.subscription.deleted'
+      ) {
+        const sub = event.data.object as Stripe.Subscription;
+        const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id;
+        if (customerId) {
+          const snap = await db.collection('users').where('stripeCustomerId', '==', customerId).limit(1).get();
+          if (!snap.empty) {
+            await writeUserEntitlement(snap.docs[0].id, sub);
+          } else if (sub.metadata?.firebaseUID) {
+            await writeUserEntitlement(sub.metadata.firebaseUID, sub);
+          }
+        }
+      } else if (event.type === 'invoice.paid') {
+        const inv = event.data.object as Stripe.Invoice;
+        const rawSub = inv.parent?.subscription_details?.subscription || (inv as any).subscription;
+        const subId = typeof rawSub === 'string' ? rawSub : rawSub?.id;
+        const customerId = typeof inv.customer === 'string' ? inv.customer : inv.customer?.id;
+        if (subId && customerId) {
+          const sub = await stripe.subscriptions.retrieve(String(subId));
+          const snap = await db.collection('users').where('stripeCustomerId', '==', customerId).limit(1).get();
+          if (!snap.empty) {
+            await writeUserEntitlement(snap.docs[0].id, sub);
+          } else if (sub.metadata?.firebaseUID) {
+            await writeUserEntitlement(sub.metadata.firebaseUID, sub);
+          }
+        }
+      }
+
+      return res.json({ received: true });
+    } catch (err: any) {
+      console.error('Error in /api/stripe/webhook:', err);
+      return res.status(400).send(`Webhook Error: ${err.message}`);
+    }
+  });
 
   // Custom body parser configuration to capture rawBody for Stripe Webhook Signature validation
   // strict: false allows valid JSON primitive string bodies (e.g. set-property-address)
@@ -1423,51 +1588,30 @@ app.post('/api/stripe/payment-sheet', async (req, res) => {
     }
 
     // 1. Verify the Firebase ID token from the Authorization header
-    const authHeader = req.headers.authorization || '';
-    if (!authHeader.startsWith('Bearer ')) {
+    let decodedToken;
+    try {
+      decodedToken = await verifyFirebaseAuth(req);
+    } catch {
       return res.status(401).json({ error: 'Missing or invalid Authorization header' });
     }
-
-    const firebaseApp = getFirebaseAdminApp();
-    const { firestoreDatabaseId } = getFirebaseAdminConfig();
-    const idToken = authHeader.split('Bearer ')[1].trim();
-    const decodedToken = await getAuth(firebaseApp).verifyIdToken(idToken);
     const uid = decodedToken.uid;
-    const email = decodedToken.email || req.body.email;
+    const email = decodedToken.email || req.body?.email;
 
     // 2. Resolve the Stripe Price ID (monthly or annual)
-    // Accepts a direct priceId, env vars, productId, or plan/interval hint from the mobile app
     const { priceId: rawPriceId, productId: rawProductId, plan, interval, billingPeriod } = req.body || {};
-    const choice = String(interval || billingPeriod || plan || '').toLowerCase();
-    const isAnnual = choice.includes('year') || choice.includes('annual');
-
-    let priceId = rawPriceId;
-    if (!priceId) {
-      priceId = isAnnual
-        ? process.env.STRIPE_PRICE_ID_ANNUAL
-        : process.env.STRIPE_PRICE_ID_MONTHLY;
-    }
-
-    if (!priceId) {
-      const catalog = getStripeCatalogConfig();
-      const targetProductId = rawProductId || (isAnnual ? catalog.annual.id : catalog.monthly.id);
-      if (targetProductId) {
-        const prices = await stripe.prices.list({ product: targetProductId, active: true, limit: 100 });
-        const recurringPrice = prices.data.find(
-          (p) => p.type === 'recurring' || (p.recurring !== null && p.recurring !== undefined)
-        );
-        priceId = recurringPrice?.id || prices.data[0]?.id;
-      }
-    }
+    const priceId = await resolveStripePriceId(
+      stripe,
+      String(interval || billingPeriod || plan || ''),
+      rawPriceId,
+      rawProductId
+    );
 
     if (!priceId) {
       return res.status(400).json({ error: 'Missing valid Stripe priceId for subscription' });
     }
 
     // 3. Find or create the Stripe Customer for this Firebase user
-    const db = firestoreDatabaseId && firestoreDatabaseId !== '(default)'
-      ? getFirestore(firebaseApp, firestoreDatabaseId)
-      : getFirestore(firebaseApp);
+    const db = getFirebaseAdminDb();
     const userRef = db.collection('users').doc(uid);
     const userSnap = await userRef.get();
     let customerId = userSnap.data()?.stripeCustomerId as string | undefined;
@@ -1543,6 +1687,134 @@ app.post('/api/stripe/payment-sheet', async (req, res) => {
   } catch (err: any) {
     console.error('Error in /api/stripe/payment-sheet:', err);
     return res.status(500).json({ error: err.message || 'Internal server error' });
+  }
+});
+
+// 1. Sync entitlement immediately after PaymentSheet or on app launch
+app.post('/api/stripe/sync-subscription', async (req, res) => {
+  try {
+    const stripe = getStripe();
+    if (!stripe) return res.status(503).json({ error: 'Stripe is not configured' });
+
+    const decoded = await verifyFirebaseAuth(req);
+    const db = getFirebaseAdminDb();
+    const userDoc = await db.collection('users').doc(decoded.uid).get();
+    const customerId = userDoc.data()?.stripeCustomerId as string | undefined;
+    const requestedSubId = typeof req.body?.subscriptionId === 'string' ? req.body.subscriptionId : undefined;
+
+    let sub: Stripe.Subscription | null = null;
+    if (requestedSubId) {
+      const candidate = await stripe.subscriptions.retrieve(requestedSubId).catch(() => null);
+      if (candidate && await subscriptionBelongsToUser(stripe, candidate, decoded.uid, customerId, decoded.email)) {
+        sub = candidate;
+      }
+    }
+    if (!sub || (sub.status !== 'active' && sub.status !== 'trialing')) {
+      sub = await findLatestStripeSubscription(stripe, customerId, decoded.email || req.body?.email);
+    }
+
+    const result = await writeUserEntitlement(decoded.uid, sub);
+    return res.json({
+      planTier: result.planTier,
+      isPro: result.isPro,
+      subscriptionStatus: result.subscriptionStatus,
+      billingCycle: result.billingCycle,
+      subscriptionId: result.stripeSubscriptionId,
+      cancelAtPeriodEnd: result.cancelAtPeriodEnd,
+    });
+  } catch (err: any) {
+    console.error('Error in /api/stripe/sync-subscription:', err);
+    return res.status(err?.message === 'Unauthorized' ? 401 : 500).json({ error: err.message });
+  }
+});
+
+// 2. Switch between monthly and annual plans (upgrade or downgrade)
+app.post('/api/stripe/change-plan', async (req, res) => {
+  try {
+    const stripe = getStripe();
+    if (!stripe) return res.status(503).json({ error: 'Stripe is not configured' });
+
+    const decoded = await verifyFirebaseAuth(req);
+    const db = getFirebaseAdminDb();
+    const userDoc = await db.collection('users').doc(decoded.uid).get();
+    const customerId = userDoc.data()?.stripeCustomerId as string | undefined;
+    const subId = (typeof req.body?.subscriptionId === 'string' && req.body.subscriptionId) || userDoc.data()?.stripeSubscriptionId;
+
+    const current = subId
+      ? await stripe.subscriptions.retrieve(subId).catch(() => null)
+      : await findLatestStripeSubscription(stripe, customerId, decoded.email);
+
+    if (!current || !current.items.data[0]) {
+      return res.status(404).json({ error: 'No active subscription found.' });
+    }
+    if (!(await subscriptionBelongsToUser(stripe, current, decoded.uid, customerId, decoded.email))) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const targetPriceId = await resolveStripePriceId(
+      stripe,
+      String(req.body?.billingCycle || req.body?.interval || req.body?.plan || ''),
+      req.body?.priceId,
+      req.body?.productId
+    );
+    if (!targetPriceId) {
+      return res.status(400).json({ error: 'Missing valid Stripe priceId for target plan' });
+    }
+
+    const updated = await stripe.subscriptions.update(current.id, {
+      items: [{ id: current.items.data[0].id, price: targetPriceId }],
+      proration_behavior: 'create_prorations',
+      cancel_at_period_end: false,
+    });
+
+    const result = await writeUserEntitlement(decoded.uid, updated);
+    return res.json({
+      planTier: result.planTier,
+      isPro: result.isPro,
+      subscriptionStatus: result.subscriptionStatus,
+      billingCycle: result.billingCycle,
+      subscriptionId: result.stripeSubscriptionId,
+      cancelAtPeriodEnd: result.cancelAtPeriodEnd,
+    });
+  } catch (err: any) {
+    console.error('Error in /api/stripe/change-plan:', err);
+    return res.status(err?.message === 'Unauthorized' ? 401 : 500).json({ error: err.message });
+  }
+});
+
+// 3. Cancel active subscription and revert to FREE
+app.post('/api/stripe/cancel-subscription', async (req, res) => {
+  try {
+    const stripe = getStripe();
+    if (!stripe) return res.status(503).json({ error: 'Stripe is not configured' });
+
+    const decoded = await verifyFirebaseAuth(req);
+    const db = getFirebaseAdminDb();
+    const userDoc = await db.collection('users').doc(decoded.uid).get();
+    const customerId = userDoc.data()?.stripeCustomerId as string | undefined;
+    const subId = (typeof req.body?.subscriptionId === 'string' && req.body.subscriptionId) || userDoc.data()?.stripeSubscriptionId;
+
+    const current = subId
+      ? await stripe.subscriptions.retrieve(subId).catch(() => null)
+      : await findLatestStripeSubscription(stripe, customerId, decoded.email);
+
+    if (current && !(await subscriptionBelongsToUser(stripe, current, decoded.uid, customerId, decoded.email))) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const canceled = current ? await stripe.subscriptions.cancel(current.id) : null;
+    const result = await writeUserEntitlement(decoded.uid, canceled);
+    return res.json({
+      planTier: result.planTier,
+      isPro: result.isPro,
+      subscriptionStatus: result.subscriptionStatus,
+      billingCycle: result.billingCycle,
+      subscriptionId: result.stripeSubscriptionId,
+      cancelAtPeriodEnd: result.cancelAtPeriodEnd,
+    });
+  } catch (err: any) {
+    console.error('Error in /api/stripe/cancel-subscription:', err);
+    return res.status(err?.message === 'Unauthorized' ? 401 : 500).json({ error: err.message });
   }
 });
 
