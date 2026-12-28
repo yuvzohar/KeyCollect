@@ -77,24 +77,61 @@ async function resolveStripePriceId(
   return priceId;
 }
 
+function formatUsDate(unixSeconds?: number | null): string {
+  if (!unixSeconds) return '';
+  const d = new Date(unixSeconds * 1000);
+  return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+}
+
 async function writeUserEntitlement(uid: string, sub: Stripe.Subscription | null) {
   const status = sub?.status || 'canceled';
   const active = status === 'active' || status === 'trialing';
   const priceInterval = sub?.items?.data?.[0]?.price?.recurring?.interval;
   const billingCycle = active ? (priceInterval === 'year' ? 'annual' : 'monthly') : null;
 
-  const payload = {
+  const userRef = getFirebaseAdminDb().collection('users').doc(uid);
+  const existing = (await userRef.get()).data() || {};
+  const hasEverBeenPro = Boolean(existing.hasEverBeenPro) || active;
+  const periodEnd = sub?.items?.data?.[0]?.current_period_end ?? (sub as any)?.current_period_end;
+  const subscriptionTier = active ? 'premium' : 'free';
+  const subscriptionCancelled = !active || Boolean(sub?.cancel_at_period_end);
+  const subscriptionStartDate = active
+    ? existing.subscriptionStartDate || formatUsDate(sub?.start_date || Math.floor(Date.now() / 1000))
+    : '';
+  const subscriptionRenewalDate = active ? formatUsDate(periodEnd) : '';
+
+  const payload: Record<string, any> = {
+    // Web app fields (app.keycollect.co)
+    subscriptionTier,
+    subscriptionCancelled,
+    hasEverBeenPro,
+    subscriptionStartDate,
+    subscriptionRenewalDate,
+
+    // Shared Android / Stripe fields
+    planTier: active ? 'PRO' : 'FREE',
+    isPro: active,
+    subscriptionStatus: status,
+    billingCycle: active ? billingCycle : FieldValue.delete(),
+    stripeSubscriptionId: sub?.id || null,
+    cancelAtPeriodEnd: Boolean(sub?.cancel_at_period_end),
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+
+  await userRef.set(payload, { merge: true });
+  return {
+    subscriptionTier,
+    subscriptionCancelled,
+    hasEverBeenPro,
+    subscriptionStartDate,
+    subscriptionRenewalDate,
     planTier: active ? 'PRO' : 'FREE',
     isPro: active,
     subscriptionStatus: status,
     billingCycle,
     stripeSubscriptionId: sub?.id || null,
     cancelAtPeriodEnd: Boolean(sub?.cancel_at_period_end),
-    updatedAt: FieldValue.serverTimestamp(),
   };
-
-  await getFirebaseAdminDb().collection('users').doc(uid).set(payload, { merge: true });
-  return payload;
 }
 
 async function verifyFirebaseAuth(req: express.Request) {
@@ -369,12 +406,19 @@ async function startServer() {
       const event = stripe.webhooks.constructEvent(rawBody, sig, webhookSecret);
       const db = getFirebaseAdminDb();
 
-      if (
-        event.type === 'customer.subscription.created' ||
-        event.type === 'customer.subscription.updated' ||
-        event.type === 'customer.subscription.deleted'
-      ) {
-        const sub = event.data.object as Stripe.Subscription;
+      let sub: Stripe.Subscription | null = null;
+      if (event.type.startsWith('customer.subscription.')) {
+        sub = event.data.object as Stripe.Subscription;
+      } else if (event.type === 'invoice.paid') {
+        const inv = event.data.object as Stripe.Invoice;
+        const rawSub = inv.parent?.subscription_details?.subscription || (inv as any).subscription;
+        const subId = typeof rawSub === 'string' ? rawSub : rawSub?.id;
+        if (subId) {
+          sub = await stripe.subscriptions.retrieve(String(subId));
+        }
+      }
+
+      if (sub) {
         const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer?.id;
         if (customerId) {
           const snap = await db.collection('users').where('stripeCustomerId', '==', customerId).limit(1).get();
@@ -382,26 +426,24 @@ async function startServer() {
             await writeUserEntitlement(snap.docs[0].id, sub);
           } else if (sub.metadata?.firebaseUID) {
             await writeUserEntitlement(sub.metadata.firebaseUID, sub);
-          }
-        }
-      } else if (event.type === 'invoice.paid') {
-        const inv = event.data.object as Stripe.Invoice;
-        const rawSub = inv.parent?.subscription_details?.subscription || (inv as any).subscription;
-        const subId = typeof rawSub === 'string' ? rawSub : rawSub?.id;
-        const customerId = typeof inv.customer === 'string' ? inv.customer : inv.customer?.id;
-        if (subId && customerId) {
-          const sub = await stripe.subscriptions.retrieve(String(subId));
-          const snap = await db.collection('users').where('stripeCustomerId', '==', customerId).limit(1).get();
-          if (!snap.empty) {
-            await writeUserEntitlement(snap.docs[0].id, sub);
-          } else if (sub.metadata?.firebaseUID) {
-            await writeUserEntitlement(sub.metadata.firebaseUID, sub);
+          } else {
+            const customer = await stripe.customers.retrieve(customerId);
+            const email = !customer.deleted && 'email' in customer ? customer.email : null;
+            if (email) {
+              const byEmail = await db.collection('users').where('email', '==', email).limit(1).get();
+              if (!byEmail.empty) {
+                await writeUserEntitlement(byEmail.docs[0].id, sub);
+              }
+            }
           }
         }
       }
 
       return res.json({ received: true });
     } catch (err: any) {
+      if (!process.env.STRIPE_ANDROID_WEBHOOK_SECRET) {
+        console.error('[Stripe Android Webhook] STRIPE_ANDROID_WEBHOOK_SECRET is not set; using STRIPE_WEBHOOK_SECRET fallback.');
+      }
       console.error('Error in /api/stripe/webhook:', err);
       return res.status(400).send(`Webhook Error: ${err.message}`);
     }
@@ -1715,6 +1757,11 @@ app.post('/api/stripe/sync-subscription', async (req, res) => {
 
     const result = await writeUserEntitlement(decoded.uid, sub);
     return res.json({
+      subscriptionTier: result.subscriptionTier,
+      subscriptionCancelled: result.subscriptionCancelled,
+      hasEverBeenPro: result.hasEverBeenPro,
+      subscriptionStartDate: result.subscriptionStartDate,
+      subscriptionRenewalDate: result.subscriptionRenewalDate,
       planTier: result.planTier,
       isPro: result.isPro,
       subscriptionStatus: result.subscriptionStatus,
@@ -1769,6 +1816,11 @@ app.post('/api/stripe/change-plan', async (req, res) => {
 
     const result = await writeUserEntitlement(decoded.uid, updated);
     return res.json({
+      subscriptionTier: result.subscriptionTier,
+      subscriptionCancelled: result.subscriptionCancelled,
+      hasEverBeenPro: result.hasEverBeenPro,
+      subscriptionStartDate: result.subscriptionStartDate,
+      subscriptionRenewalDate: result.subscriptionRenewalDate,
       planTier: result.planTier,
       isPro: result.isPro,
       subscriptionStatus: result.subscriptionStatus,
@@ -1805,6 +1857,11 @@ app.post('/api/stripe/cancel-subscription', async (req, res) => {
     const canceled = current ? await stripe.subscriptions.cancel(current.id) : null;
     const result = await writeUserEntitlement(decoded.uid, canceled);
     return res.json({
+      subscriptionTier: result.subscriptionTier,
+      subscriptionCancelled: result.subscriptionCancelled,
+      hasEverBeenPro: result.hasEverBeenPro,
+      subscriptionStartDate: result.subscriptionStartDate,
+      subscriptionRenewalDate: result.subscriptionRenewalDate,
       planTier: result.planTier,
       isPro: result.isPro,
       subscriptionStatus: result.subscriptionStatus,
